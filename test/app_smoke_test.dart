@@ -29,7 +29,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Saúde financeira'), findsOneWidget);
 
-    for (final tab in ['Lançamentos', 'Dívidas', 'Investimentos', 'Futuro', 'Resumo']) {
+    for (final tab in ['Vencimentos', 'Lançamentos', 'Dívidas', 'Investimentos', 'Futuro', 'Resumo']) {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();
     }

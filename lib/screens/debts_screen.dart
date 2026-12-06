@@ -109,7 +109,7 @@ class _DebtCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(d.name, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   Text(
-                    [if (d.creditor.isNotEmpty) d.creditor, '${brl(d.monthlyPayment)}/mês'].join(' · '),
+                    [if (d.creditor.isNotEmpty) d.creditor, '${brl(d.monthlyPayment)}/mês', 'vence dia ${d.dueDay}'].join(' · '),
                     style: t.bodySmall,
                   ),
                 ]),
@@ -184,6 +184,7 @@ class _DebtFormState extends State<DebtForm> {
   late final _payment = TextEditingController(text: moneyInput(widget.debt?.monthlyPayment ?? 0));
   late final _total = TextEditingController(text: widget.debt == null ? '' : '${widget.debt!.totalInstallments}');
   late final _notes = TextEditingController(text: widget.debt?.notes ?? '');
+  late final _dueDay = TextEditingController(text: '${widget.debt?.dueDay ?? 10}');
   late final YearMonth _ref = context.read<AppState>().selectedMonth;
   late YearMonth _first = widget.debt?.firstMonth ?? _ref;
   late final _current = TextEditingController(text: '${_ref.diff(_first) + 1}');
@@ -228,6 +229,8 @@ class _DebtFormState extends State<DebtForm> {
           firstMonth: _first,
           paidAmounts: widget.debt?.paidAmounts,
           notes: _notes.text.trim(),
+          dueDay: int.parse(_dueDay.text),
+          paidMonths: widget.debt?.paidMonths,
         ));
         Navigator.pop(context);
       },
@@ -239,6 +242,7 @@ class _DebtFormState extends State<DebtForm> {
         ),
         TextFormField(controller: _creditor, decoration: const InputDecoration(labelText: 'Credor (opcional)')),
         MoneyField(controller: _payment, label: 'Valor da parcela mensal'),
+        IntField(controller: _dueDay, label: 'Dia de vencimento da parcela', min: 1, max: 31),
         IntField(controller: _total, label: 'Total de parcelas', min: 1, max: 600, onChanged: (_) => setState(() {})),
         IntField(
           controller: _current,

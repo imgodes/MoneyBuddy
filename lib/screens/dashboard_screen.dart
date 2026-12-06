@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
+import '../logic/agenda.dart';
 import '../logic/finance.dart';
 import '../theme.dart';
 import '../utils/format.dart';
+import '../utils/month.dart';
 import '../widgets/common.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -55,11 +57,11 @@ class DashboardScreen extends StatelessWidget {
         SectionCard(
           title: 'Orçado x Real',
           child: Column(children: [
-            _GroupRow('Gastos Fixos', Icons.home_outlined, m.fixed.actual, m.fixed.budget, brandColor, () => onNavigate(1)),
+            _GroupRow('Gastos Fixos', Icons.home_outlined, m.fixed.actual, m.fixed.budget, brandColor, () => onNavigate(2)),
             _GroupRow('Gastos Variáveis', Icons.shopping_bag_outlined, m.variable.actual, m.variable.budget, const Color(0xFF8E6BBF),
-                () => onNavigate(1)),
-            _GroupRow('Dívidas', Icons.credit_score, m.debtActual, m.debtPlanned, debtColor, () => onNavigate(2)),
-            _GroupRow('Investimentos', Icons.trending_up, m.investActual, m.investPlanned, investColor, () => onNavigate(3),
+                () => onNavigate(2)),
+            _GroupRow('Dívidas', Icons.credit_score, m.debtActual, m.debtPlanned, debtColor, () => onNavigate(3)),
+            _GroupRow('Investimentos', Icons.trending_up, m.investActual, m.investPlanned, investColor, () => onNavigate(4),
                 higherIsBetter: true),
           ]),
         ),
@@ -67,7 +69,10 @@ class DashboardScreen extends StatelessWidget {
         SectionCard(title: 'Para onde vai o dinheiro', child: _CategoryPie(summary: m)),
       ];
 
+      final upcoming = upcomingBills(calc, DateTime.now());
       final right = <Widget>[
+        _UpcomingCard(items: upcoming, onSeeAll: () => onNavigate(1)),
+        const SizedBox(height: 16),
         SectionCard(child: _HealthCard(health: health)),
         const SizedBox(height: 16),
         SectionCard(
@@ -98,7 +103,7 @@ class DashboardScreen extends StatelessWidget {
                     const SizedBox(width: 16),
                     Expanded(flex: 2, child: Column(children: right)),
                   ])
-                : Column(children: [...right.take(1), const SizedBox(height: 16), ...left, const SizedBox(height: 16), ...right.skip(2)]),
+                : Column(children: [...right.take(3), const SizedBox(height: 16), ...left, const SizedBox(height: 16), ...right.skip(4)]),
           ),
         ),
       );
@@ -369,4 +374,57 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GaugePainter old) => old.value != value;
+}
+
+class _UpcomingCard extends StatelessWidget {
+  final List<DueItem> items;
+  final VoidCallback onSeeAll;
+  const _UpcomingCard({required this.items, required this.onSeeAll});
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    final overdue = items.where((i) => i.statusOn(today) == DueStatus.overdue).length;
+    final t = Theme.of(context).textTheme;
+    return SectionCard(
+      title: 'Próximos vencimentos',
+      trailing: TextButton(onPressed: onSeeAll, child: const Text('Ver agenda')),
+      child: items.isEmpty
+          ? const Text('Nenhuma conta em aberto nos próximos 7 dias. 🎉')
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (overdue > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('$overdue conta(s) atrasada(s)!', style: const TextStyle(color: expenseColor, fontWeight: FontWeight.w600)),
+                ),
+              for (final i in items.take(6))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Container(
+                      width: 44,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      decoration: BoxDecoration(
+                        color: (i.statusOn(today) == DueStatus.overdue ? expenseColor : debtColor).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(children: [
+                        Text('${i.date.day}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(YearMonth.fromDate(i.date).shortLabel.split('/').first, style: t.labelSmall),
+                      ]),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(i.title, overflow: TextOverflow.ellipsis),
+                        Text(i.subtitle, style: t.bodySmall, overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                    Text(brl(i.amount), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              if (items.length > 6) Text('+ ${items.length - 6} outras', style: t.bodySmall),
+            ]),
+    );
+  }
 }

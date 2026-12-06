@@ -264,6 +264,7 @@ class _CardFormState extends State<CardForm> {
           dueDay: int.parse(_due.text),
           closingDay: int.parse(_closing.text),
           color: _color,
+          paidMonths: c?.paidMonths,
         ));
         Navigator.pop(context);
       },

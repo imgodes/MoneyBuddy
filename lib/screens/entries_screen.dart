@@ -10,6 +10,7 @@ import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'expense_form.dart';
+import 'import_screen.dart';
 
 class EntriesScreen extends StatefulWidget {
   const EntriesScreen({super.key});
@@ -104,9 +105,11 @@ class _IncomesTab extends StatelessWidget {
               ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.south_west, size: 18)),
                 title: Text(i.description),
-                subtitle: Text(i.recurring
-                    ? 'Mensal${i.endMonth != null ? ' até ${i.endMonth!.shortLabel}' : ''}${i.overrides.containsKey(ym.key) ? ' · valor ajustado neste mês' : ''}'
-                    : 'Pontual'),
+                subtitle: Text([
+                  'Cai dia ${i.payDay}',
+                  i.recurring ? 'Mensal${i.endMonth != null ? ' até ${i.endMonth!.shortLabel}' : ''}' : 'Pontual',
+                  if (i.overrides.containsKey(ym.key)) 'valor ajustado neste mês',
+                ].join(' · ')),
                 trailing: Text(brl(i.amountFor(ym)), style: const TextStyle(color: incomeColor, fontWeight: FontWeight.w600)),
                 onTap: () => _incomeActions(context, s, i, ym),
               ),
@@ -159,21 +162,38 @@ class _GroupTab extends StatelessWidget {
     final g = s.calc.group(ym, group);
     final color = group == ExpenseGroup.fixed ? brandColor : const Color(0xFF8E6BBF);
 
+    final orphanSum = g.orphans.fold(0.0, (a, o) => a + o.amount);
     return _Constrained(children: [
       SectionCard(
         title: '${group.label} — ${ym.label}',
         child: BudgetBar(actual: g.actual, budget: g.budget, color: color),
       ),
       const SizedBox(height: 12),
+      if (g.orphans.isNotEmpty) ...[
+        Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: debtColor, width: 1.2),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListTile(
+                leading: const Icon(Icons.help_outline, color: debtColor),
+                title: Text('Sem categoria (${g.orphans.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Toque em um lançamento para escolher a categoria'),
+                trailing: Text(brl(orphanSum), style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              for (final o in g.orphans) _OccurrenceTile(o: o),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       for (final line in g.lines) ...[
         _CategoryCard(line: line, ym: ym),
         const SizedBox(height: 10),
       ],
-      if (g.orphans.isNotEmpty)
-        SectionCard(
-          title: 'Sem categoria',
-          child: Column(children: [for (final o in g.orphans) _OccurrenceTile(o: o)]),
-        ),
     ]);
   }
 }
@@ -268,7 +288,8 @@ class _OccurrenceTile extends StatelessWidget {
       if (o.isInstallment) 'Parcela ${o.installmentLabel}${o.remainingAfter > 0 ? ' · faltam ${o.remainingAfter}' : ' · última!'}',
       if (e.recurring) 'Mensal',
       if (!e.recurring && e.installments == 1) 'À vista',
-      card != null ? card.name : 'Débito/Pix',
+      card != null ? '${card.name} (fatura vence dia ${card.dueDay})' : 'Débito/Pix',
+      if (card == null && (e.group == ExpenseGroup.fixed || o.isInstallment)) 'vence dia ${e.date.day}',
       if (card != null) 'compra ${dateBr(e.date)}',
     ];
     final t = Theme.of(context).textTheme;
@@ -286,7 +307,10 @@ class _OccurrenceTile extends StatelessWidget {
         if (e.group == ExpenseGroup.fixed)
           Checkbox(value: o.paid, onChanged: (_) => s.togglePaid(e, o.month)),
       ]),
-      onTap: () => _actions(context, s),
+      onTap: () => e.isUncategorized || !s.data.categories.any((c) => c.id == e.categoryId)
+          ? showCategorizeDialog(context, e)
+          : _actions(context, s),
+      onLongPress: () => _actions(context, s),
     );
   }
 
@@ -299,6 +323,14 @@ class _OccurrenceTile extends StatelessWidget {
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text(e.description, style: const TextStyle(fontWeight: FontWeight.w600))),
+          ListTile(
+            leading: const Icon(Icons.label_outline),
+            title: const Text('Mudar categoria'),
+            onTap: () {
+              Navigator.pop(c);
+              showCategorizeDialog(context, e);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.edit_outlined),
             title: const Text('Editar lançamento'),

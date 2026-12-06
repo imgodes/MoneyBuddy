@@ -64,13 +64,17 @@ class CreditCard {
   int dueDay;
   int color;
 
+  /// Faturas marcadas como pagas (mês de vencimento "yyyy-MM").
+  Set<String> paidMonths;
+
   CreditCard({
     required this.id,
     required this.name,
     required this.closingDay,
     required this.dueDay,
     required this.color,
-  });
+    Set<String>? paidMonths,
+  }) : paidMonths = paidMonths ?? {};
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -78,6 +82,7 @@ class CreditCard {
         'closingDay': closingDay,
         'dueDay': dueDay,
         'color': color,
+        'paidMonths': paidMonths.toList(),
       };
 
   factory CreditCard.fromJson(Map<String, dynamic> j) => CreditCard(
@@ -86,6 +91,7 @@ class CreditCard {
         closingDay: j['closingDay'],
         dueDay: j['dueDay'],
         color: j['color'],
+        paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
       );
 }
 
@@ -99,6 +105,12 @@ class Income {
   YearMonth? endMonth;
   Map<String, double> overrides;
 
+  /// Dia do mês em que o dinheiro cai na conta.
+  int payDay;
+
+  /// Meses em que o recebimento já foi confirmado.
+  Set<String> receivedMonths;
+
   Income({
     required this.id,
     required this.description,
@@ -107,7 +119,12 @@ class Income {
     this.recurring = true,
     this.endMonth,
     Map<String, double>? overrides,
-  }) : overrides = overrides ?? {};
+    this.payDay = 5,
+    Set<String>? receivedMonths,
+  })  : overrides = overrides ?? {},
+        receivedMonths = receivedMonths ?? {};
+
+  DateTime payDateIn(YearMonth ym) => ym.dateWithDay(payDay);
 
   double amountFor(YearMonth ym) {
     if (!recurring) return ym == startMonth ? (overrides[ym.key] ?? amount) : 0;
@@ -124,6 +141,8 @@ class Income {
         'recurring': recurring,
         'endMonth': endMonth?.key,
         'overrides': overrides,
+        'payDay': payDay,
+        'receivedMonths': receivedMonths.toList(),
       };
 
   factory Income.fromJson(Map<String, dynamic> j) => Income(
@@ -134,6 +153,8 @@ class Income {
         recurring: j['recurring'] ?? true,
         endMonth: j['endMonth'] == null ? null : YearMonth.parse(j['endMonth']),
         overrides: _doubleMap(j['overrides']),
+        payDay: j['payDay'] ?? 5,
+        receivedMonths: ((j['receivedMonths'] as List?) ?? []).cast<String>().toSet(),
       );
 }
 
@@ -165,6 +186,13 @@ class Expense {
   Set<String> paidMonths;
   String notes;
 
+  /// Mês de cobrança da 1ª parcela definido explicitamente (ex.: importado da fatura).
+  /// Quando nulo, é calculado a partir da [date] e do cartão.
+  YearMonth? chargeStart;
+
+  /// Identificador de importação, usado para não importar o mesmo lançamento duas vezes.
+  String? importKey;
+
   Expense({
     required this.id,
     required this.description,
@@ -179,8 +207,15 @@ class Expense {
     Map<String, double>? overrides,
     Set<String>? paidMonths,
     this.notes = '',
+    this.chargeStart,
+    this.importKey,
   })  : overrides = overrides ?? {},
         paidMonths = paidMonths ?? {};
+
+  /// Categoria vazia = "Sem categoria".
+  static const uncategorized = '';
+
+  bool get isUncategorized => categoryId == uncategorized;
 
   double get totalAmount => recurring ? amount : amount * installments;
 
@@ -198,6 +233,8 @@ class Expense {
         'overrides': overrides,
         'paidMonths': paidMonths.toList(),
         'notes': notes,
+        if (chargeStart != null) 'chargeStart': chargeStart!.key,
+        if (importKey != null) 'importKey': importKey,
       };
 
   factory Expense.fromJson(Map<String, dynamic> j) => Expense(
@@ -214,6 +251,8 @@ class Expense {
         overrides: _doubleMap(j['overrides']),
         paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
         notes: j['notes'] ?? '',
+        chargeStart: j['chargeStart'] == null ? null : YearMonth.parse(j['chargeStart']),
+        importKey: j['importKey'],
       );
 }
 
@@ -232,6 +271,12 @@ class Debt {
   Map<String, double> paidAmounts;
   String notes;
 
+  /// Dia de vencimento da parcela.
+  int dueDay;
+
+  /// Meses em que a parcela foi marcada como paga.
+  Set<String> paidMonths;
+
   Debt({
     required this.id,
     required this.name,
@@ -241,7 +286,10 @@ class Debt {
     required this.firstMonth,
     Map<String, double>? paidAmounts,
     this.notes = '',
-  }) : paidAmounts = paidAmounts ?? {};
+    this.dueDay = 10,
+    Set<String>? paidMonths,
+  })  : paidAmounts = paidAmounts ?? {},
+        paidMonths = paidMonths ?? {};
 
   YearMonth get lastMonth => firstMonth.add(totalInstallments - 1);
 
@@ -273,6 +321,8 @@ class Debt {
         'firstMonth': firstMonth.key,
         'paidAmounts': paidAmounts,
         'notes': notes,
+        'dueDay': dueDay,
+        'paidMonths': paidMonths.toList(),
       };
 
   factory Debt.fromJson(Map<String, dynamic> j) => Debt(
@@ -284,6 +334,8 @@ class Debt {
         firstMonth: YearMonth.parse(j['firstMonth']),
         paidAmounts: _doubleMap(j['paidAmounts']),
         notes: j['notes'] ?? '',
+        dueDay: j['dueDay'] ?? 10,
+        paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
       );
 }
 

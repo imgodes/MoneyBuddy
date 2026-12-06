@@ -21,9 +21,10 @@ O app verifica novas versões no GitHub automaticamente e avisa quando houver at
 
 ## Funcionalidades (Fase 1)
 
+- **Vencimentos**: calendário do mês com contas fixas, faturas de cartão, parcelas de dívidas e recebimentos, cada um com status (a pagar, vence em breve, atrasado, pago). Marque como pago com um clique; o Resumo mostra os próximos 7 dias.
 - **Resumo do mês**: receitas, gastos, dívidas, aportes e saldo previsto; nota de *saúde financeira* com dicas; gráfico por categoria; faturas de cartão que vencem no mês.
 - **Lançamentos** com **orçado x real** por categoria personalizável:
-  - **Receitas** (recorrentes ou pontuais, com ajuste por mês).
+  - **Receitas** (recorrentes ou pontuais, com dia do recebimento e ajuste por mês).
   - **Gastos fixos**: recorrentes todo mês (com data de fim opcional), marcação de pago e ajuste de valor em um mês.
   - **Gastos variáveis**: à vista ou parcelados, mostrando "parcela 3/10 · faltam 7". Dá para cadastrar um parcelamento que já está em andamento.
 - **Cartões de crédito**: dia de fechamento e de vencimento. Toda compra no cartão entra no **mês do vencimento da fatura** (compras a partir do fechamento vão para a fatura seguinte).
@@ -31,6 +32,12 @@ O app verifica novas versões no GitHub automaticamente e avisa quando houver at
 - **Investimentos**: aportes e saldos mês a mês, rendimento real (R$ e %), rendimento do último mês, projeção em X anos.
 - **Futuro**: projeção de caixa, investimentos e patrimônio para 1 a 10 anos, mais os meses em que parcelas e dívidas terminam.
 - **Simuladores**: juros compostos (com ou sem inflação) e independência financeira.
+- **Importar fatura** (botão *Importar fatura* no topo):
+  - **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
+  - **Inter**: PDF da fatura (vencimento e total lidos do documento; o app confere se a soma bate).
+  - Tudo entra em **Sem categoria**. Toque no lançamento para categorizar; dá para aplicar a mesma categoria a todos com a mesma descrição.
+  - Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos ficam desmarcados.
+  - Parcelados entram com as parcelas restantes nos meses seguintes, e reimportar (ou importar a fatura seguinte) não duplica.
 - **Backup**: exportar/restaurar JSON em Configurações › Geral e backup.
 
 Os dados ficam salvos localmente (shared_preferences).
@@ -72,6 +79,7 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/logic/finance.dart` – resumo mensal, projeção e matemática de investimentos
 - `lib/data/app_state.dart` – estado global e persistência
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
+- `lib/import/` – leitura das faturas (Nubank CSV, Inter PDF) e regras de importação
 - `packaging/` – scripts dos instaladores (DMG, Inno Setup, .deb)
 - `lib/screens/` – telas
 

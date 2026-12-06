@@ -152,6 +152,33 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  void addExpenses(List<Expense> list) {
+    data.expenses.addAll(list);
+    _changed();
+  }
+
+  /// Define a categoria (e o grupo fixo/variável correspondente) de vários gastos.
+  void categorize(List<Expense> list, Category c) {
+    for (final e in list) {
+      e.categoryId = c.id;
+      e.group = c.group;
+    }
+    _changed();
+  }
+
+  /// Marca/desmarca um vencimento (conta fixa, fatura, dívida ou recebimento) como pago.
+  void toggleDue(Object source, YearMonth ym) {
+    final Set<String> set = switch (source) {
+      Expense e => e.paidMonths,
+      CreditCard c => c.paidMonths,
+      Debt d => d.paidMonths,
+      Income i => i.receivedMonths,
+      _ => throw ArgumentError('Origem desconhecida: $source'),
+    };
+    if (!set.remove(ym.key)) set.add(ym.key);
+    _changed();
+  }
+
   void togglePaid(Expense e, YearMonth ym) {
     if (!e.paidMonths.remove(ym.key)) e.paidMonths.add(ym.key);
     _changed();

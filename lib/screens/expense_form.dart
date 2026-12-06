@@ -108,18 +108,22 @@ class _ExpenseFormState extends State<ExpenseForm> {
   void _save() {
     if (!_key.currentState!.validate()) return;
     final s = context.read<AppState>();
-    if (_categoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Escolha uma categoria')));
-      return;
-    }
     final old = widget.expense;
+    final date = _effectiveDate(s);
+    // Mantém o mês de cobrança vindo da importação se data/cartão/parcelas não mudaram.
+    final keepImport = old != null &&
+        old.chargeStart != null &&
+        old.date == date &&
+        old.cardId == _cardId &&
+        old.installments == _n &&
+        old.recurring == _recurring;
     final e = Expense(
       id: old?.id ?? newId(),
       description: _desc.text.trim(),
       group: _group,
-      categoryId: _categoryId!,
+      categoryId: _categoryId ?? Expense.uncategorized,
       amount: double.parse(_installmentValue.toStringAsFixed(2)),
-      date: _effectiveDate(s),
+      date: date,
       cardId: _cardId,
       installments: _n,
       recurring: _recurring,
@@ -127,6 +131,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
       overrides: old?.overrides,
       paidMonths: old?.paidMonths,
       notes: _notes.text.trim(),
+      chargeStart: keepImport ? old.chargeStart : null,
+      importKey: old?.importKey,
     );
     s.upsertExpense(e);
     Navigator.pop(context);
@@ -141,7 +147,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final cats = s.data.categories.where((c) => c.group == _group).toList();
-    if (_categoryId != null && !cats.any((c) => c.id == _categoryId)) _categoryId = null;
+    if (_categoryId != null && _categoryId != Expense.uncategorized && !cats.any((c) => c.id == _categoryId)) {
+      _categoryId = Expense.uncategorized;
+    }
     final isNew = widget.expense == null;
 
     return FormScaffold(
@@ -186,6 +194,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Categoria'),
               items: [
+                const DropdownMenuItem(value: Expense.uncategorized, child: Text('Sem categoria')),
                 for (final c in cats)
                   DropdownMenuItem(
                     value: c.id,
@@ -197,7 +206,6 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   ),
               ],
               onChanged: (v) => setState(() => _categoryId = v),
-              validator: (v) => v == null ? 'Escolha' : null,
             ),
           ),
           IconButton(onPressed: _addCategory, icon: const Icon(Icons.add), tooltip: 'Nova categoria'),
@@ -281,7 +289,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
           )
         else
           _DateField(
-            label: _recurring ? 'Primeira cobrança em' : 'Data da compra',
+            label: _recurring ? 'Primeira cobrança em (o dia é o dia de vencimento)' : 'Data da compra',
             date: _date,
             onChanged: (d) => setState(() => _date = d),
           ),
@@ -356,6 +364,7 @@ class _IncomeFormState extends State<IncomeForm> {
   late bool _recurring = widget.income?.recurring ?? true;
   late YearMonth _start = widget.income?.startMonth ?? context.read<AppState>().selectedMonth;
   late YearMonth? _end = widget.income?.endMonth;
+  late final _payDay = TextEditingController(text: '${widget.income?.payDay ?? 5}');
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +391,8 @@ class _IncomeFormState extends State<IncomeForm> {
           recurring: _recurring,
           endMonth: _recurring ? _end : null,
           overrides: widget.income?.overrides,
+          payDay: int.parse(_payDay.text),
+          receivedMonths: widget.income?.receivedMonths,
         ));
         Navigator.pop(context);
       },
@@ -392,6 +403,13 @@ class _IncomeFormState extends State<IncomeForm> {
           validator: (v) => (v == null || v.trim().isEmpty) ? 'Obrigatório' : null,
         ),
         MoneyField(controller: _amount, label: _recurring ? 'Valor mensal (líquido)' : 'Valor'),
+        IntField(
+          controller: _payDay,
+          label: 'Dia em que cai na conta',
+          min: 1,
+          max: 31,
+          helper: 'Ex.: 5 para salário no dia 5. Aparece em Vencimentos.',
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Recebo todo mês'),

@@ -47,7 +47,7 @@ class Occurrence {
 }
 
 /// Primeiro mês de cobrança de um gasto.
-YearMonth firstChargeMonth(Expense e, CreditCard? card) => chargeMonth(e.date, card);
+YearMonth firstChargeMonth(Expense e, CreditCard? card) => e.chargeStart ?? chargeMonth(e.date, card);
 
 /// Último mês de cobrança (null = recorrente sem fim).
 YearMonth? lastChargeMonth(Expense e, CreditCard? card) {

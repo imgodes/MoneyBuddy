@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../services/update_service.dart';
+import 'agenda_screen.dart';
 
 import '../widgets/common.dart';
 import 'dashboard_screen.dart';
 import 'debts_screen.dart';
 import 'entries_screen.dart';
+import 'import_screen.dart';
 import 'investments_screen.dart';
 import 'projection_screen.dart';
 import 'settings_screen.dart';
@@ -31,6 +33,7 @@ class _HomeShellState extends State<HomeShell> {
 
   late final _dests = <_Dest>[
     _Dest('Resumo', Icons.space_dashboard_outlined, Icons.space_dashboard, DashboardScreen(onNavigate: _go)),
+    const _Dest('Vencimentos', Icons.event_note_outlined, Icons.event_note, AgendaScreen()),
     const _Dest('Lançamentos', Icons.swap_vert, Icons.swap_vert_circle, EntriesScreen()),
     const _Dest('Dívidas', Icons.credit_score_outlined, Icons.credit_score, DebtsScreen()),
     const _Dest('Investimentos', Icons.trending_up_outlined, Icons.trending_up, InvestmentsScreen()),
@@ -38,6 +41,15 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   void _go(int i) => setState(() => _index = i);
+
+  Future<void> _openImport() async {
+    final n = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => const ImportScreen()));
+    if (!mounted || n == null || n == 0) return;
+    setState(() => _index = 2);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('$n lançamento(s) importado(s) em "Sem categoria". Toque em cada um para categorizar.'),
+    ));
+  }
 
   void _openSettings() =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
@@ -49,6 +61,10 @@ class _HomeShellState extends State<HomeShell> {
 
     final settingsButton =
         IconButton(onPressed: _openSettings, icon: const Icon(Icons.settings_outlined), tooltip: 'Configurações');
+    final importButton = Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: TextButton.icon(onPressed: _openImport, icon: const Icon(Icons.upload_file), label: const Text('Importar fatura')),
+    );
 
     final body = Column(children: [
       const _UpdateBanner(),
@@ -84,7 +100,7 @@ class _HomeShellState extends State<HomeShell> {
           const VerticalDivider(width: 1),
           Expanded(
             child: Scaffold(
-              appBar: AppBar(title: Text(d.label), titleSpacing: 24, automaticallyImplyLeading: false, actions: [settingsButton]),
+              appBar: AppBar(title: Text(d.label), titleSpacing: 24, automaticallyImplyLeading: false, actions: [importButton, settingsButton]),
               body: body,
             ),
           ),
@@ -95,7 +111,10 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       appBar: AppBar(
         title: Text(d.label),
-        actions: [settingsButton],
+        actions: [
+          IconButton(onPressed: _openImport, icon: const Icon(Icons.upload_file), tooltip: 'Importar fatura'),
+          settingsButton,
+        ],
       ),
       body: body,
       bottomNavigationBar: NavigationBar(
