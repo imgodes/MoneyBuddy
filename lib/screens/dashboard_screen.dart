@@ -1,0 +1,372 @@
+import 'dart:math' as math;
+
+import 'package:fl_chart/fl_chart.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/app_state.dart';
+import '../logic/finance.dart';
+import '../theme.dart';
+import '../utils/format.dart';
+import '../widgets/common.dart';
+
+class DashboardScreen extends StatelessWidget {
+  final ValueChanged<int> onNavigate;
+  const DashboardScreen({super.key, required this.onNavigate});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final ym = s.selectedMonth;
+    final calc = s.calc;
+    final m = calc.month(ym);
+    final invoices = calc.cardInvoices(ym);
+    final health = HealthScore.of(m, calc.portfolioValue(ym));
+
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 900;
+      final left = <Widget>[
+        TileGrid(minTileWidth: 145, children: [
+          StatTile(label: 'Receitas', value: m.income, color: incomeColor, icon: Icons.south_west),
+          StatTile(
+            label: 'Gastos',
+            value: m.expensesActual,
+            color: expenseColor,
+            icon: Icons.north_east,
+            subtitle: 'Orçado ${brl(m.expensesBudget)}',
+          ),
+          StatTile(label: 'Dívidas', value: m.debtActual, color: debtColor, icon: Icons.credit_score),
+          StatTile(
+            label: 'Investido no mês',
+            value: m.investActual,
+            color: investColor,
+            icon: Icons.trending_up,
+            subtitle: 'Meta ${brl(m.investPlanned)}',
+          ),
+          StatTile(
+            label: 'Saldo previsto',
+            value: m.balanceExpected,
+            color: m.balanceExpected >= 0 ? incomeColor : expenseColor,
+            icon: Icons.account_balance_wallet_outlined,
+            subtitle: 'Real até agora ${brl(m.balanceActual)}',
+          ),
+        ]),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'Orçado x Real',
+          child: Column(children: [
+            _GroupRow('Gastos Fixos', Icons.home_outlined, m.fixed.actual, m.fixed.budget, brandColor, () => onNavigate(1)),
+            _GroupRow('Gastos Variáveis', Icons.shopping_bag_outlined, m.variable.actual, m.variable.budget, const Color(0xFF8E6BBF),
+                () => onNavigate(1)),
+            _GroupRow('Dívidas', Icons.credit_score, m.debtActual, m.debtPlanned, debtColor, () => onNavigate(2)),
+            _GroupRow('Investimentos', Icons.trending_up, m.investActual, m.investPlanned, investColor, () => onNavigate(3),
+                higherIsBetter: true),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(title: 'Para onde vai o dinheiro', child: _CategoryPie(summary: m)),
+      ];
+
+      final right = <Widget>[
+        SectionCard(child: _HealthCard(health: health)),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'Faturas que vencem neste mês',
+          child: invoices.isEmpty
+              ? const Text('Nenhum gasto em cartão neste mês.')
+              : Column(children: [
+                  for (final e in invoices.entries)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(backgroundColor: Color(e.key.color), child: const Icon(Icons.credit_card, color: Colors.white, size: 18)),
+                      title: Text(e.key.name),
+                      subtitle: Text('Vence dia ${e.key.dueDay} · fecha dia ${e.key.closingDay}'),
+                      trailing: Text(brl(e.value), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                ]),
+        ),
+      ];
+
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1300),
+            child: wide
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(flex: 3, child: Column(children: left)),
+                    const SizedBox(width: 16),
+                    Expanded(flex: 2, child: Column(children: right)),
+                  ])
+                : Column(children: [...right.take(1), const SizedBox(height: 16), ...left, const SizedBox(height: 16), ...right.skip(2)]),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _GroupRow extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final double actual, budget;
+  final Color color;
+  final VoidCallback onTap;
+  final bool higherIsBetter;
+
+  const _GroupRow(this.label, this.icon, this.actual, this.budget, this.color, this.onTap, {this.higherIsBetter = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Row(children: [
+          CircleAvatar(radius: 18, backgroundColor: color.withValues(alpha: 0.12), child: Icon(icon, color: color, size: 18)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              higherIsBetter
+                  ? _ContributionBar(actual: actual, goal: budget, color: color)
+                  : BudgetBar(actual: actual, budget: budget, color: color, compact: true),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ContributionBar extends StatelessWidget {
+  final double actual, goal;
+  final Color color;
+  const _ContributionBar({required this.actual, required this.goal, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme.bodySmall;
+    final ratio = goal > 0 ? (actual / goal).clamp(0.0, 1.0) : 0.0;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: LinearProgressIndicator(value: ratio, minHeight: 5, color: color, backgroundColor: color.withValues(alpha: 0.12)),
+      ),
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(
+          child: Text(
+            goal > 0 && actual < goal ? 'Aportado: ${brl(actual)}  (falta ${brl(goal - actual)})' : 'Aportado: ${brl(actual)}',
+            style: t,
+          ),
+        ),
+        Text(goal > 0 ? 'Meta: ${brl(goal)}' : 'Sem meta', style: t?.copyWith(color: brandColor)),
+      ]),
+    ]);
+  }
+}
+
+class _CategoryPie extends StatefulWidget {
+  final MonthSummary summary;
+  const _CategoryPie({required this.summary});
+
+  @override
+  State<_CategoryPie> createState() => _CategoryPieState();
+}
+
+class _CategoryPieState extends State<_CategoryPie> {
+  int? _touched;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [...widget.summary.fixed.lines, ...widget.summary.variable.lines].where((l) => l.actual > 0).toList()
+      ..sort((a, b) => b.actual.compareTo(a.actual));
+    final orphan = [...widget.summary.fixed.orphans, ...widget.summary.variable.orphans].fold(0.0, (s, o) => s + o.amount);
+    final entries = <(String, double, Color)>[
+      for (final l in lines) (l.category.name, l.actual, Color(l.category.color)),
+      if (orphan > 0) ('Sem categoria', orphan, Colors.grey),
+      if (widget.summary.debtActual > 0) ('Dívidas', widget.summary.debtActual, debtColor),
+    ];
+    final total = entries.fold(0.0, (s, e) => s + e.$2);
+    if (total == 0) {
+      return const EmptyState(icon: Icons.pie_chart_outline, message: 'Nenhum gasto lançado neste mês ainda.');
+    }
+
+    final pie = SizedBox(
+      height: 200,
+      width: 200,
+      child: PieChart(PieChartData(
+        sectionsSpace: 2,
+        centerSpaceRadius: 50,
+        pieTouchData: PieTouchData(touchCallback: (e, r) {
+          setState(() => _touched = (e.isInterestedForInteractions ? r?.touchedSection?.touchedSectionIndex : null));
+        }),
+        sections: [
+          for (var i = 0; i < entries.length; i++)
+            PieChartSectionData(
+              value: entries[i].$2,
+              color: entries[i].$3,
+              radius: _touched == i ? 48 : 40,
+              title: entries[i].$2 / total >= 0.08 ? '${(entries[i].$2 / total * 100).round()}%' : '',
+              titleStyle: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+        ],
+      )),
+    );
+
+    final legend = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (var i = 0; i < entries.length; i++)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: entries[i].$3, shape: BoxShape.circle)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(entries[i].$1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: _touched == i ? FontWeight.w700 : FontWeight.normal)),
+            ),
+            Text(brl(entries[i].$2)),
+          ]),
+        ),
+    ]);
+
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth > 480
+          ? Row(children: [pie, const SizedBox(width: 24), Expanded(child: legend)])
+          : Column(children: [pie, const SizedBox(height: 16), legend]),
+    );
+  }
+}
+
+/// Nota de 0 a 100 de saúde financeira do mês, com dicas.
+class HealthScore {
+  final int score;
+  final List<(bool good, String text)> insights;
+  HealthScore(this.score, this.insights);
+
+  String get label => score >= 80
+      ? 'A todo vapor!'
+      : score >= 60
+          ? 'Rota certa'
+          : score >= 40
+              ? 'Atenção'
+              : 'Hora de ajustar';
+
+  static HealthScore of(MonthSummary m, double portfolio) {
+    final insights = <(bool, String)>[];
+    if (m.income <= 0) {
+      return HealthScore(0, [(false, 'Cadastre suas receitas em Lançamentos › Receitas para calcular sua saúde financeira.')]);
+    }
+    final spent = m.fixed.expected + m.variable.expected + m.debtPlanned;
+    final savingsRate = (m.income - spent) / m.income;
+    final sScore = (savingsRate / 0.2).clamp(0.0, 1.0) * 40;
+    insights.add(savingsRate >= 0
+        ? (savingsRate >= 0.1, 'Você está gastando ${pct(savingsRate)} a menos do que ganha.')
+        : (false, 'Você está gastando ${pct(-savingsRate)} a MAIS do que ganha.'));
+
+    final debtRatio = m.debtPlanned / m.income;
+    final dScore = (1 - (debtRatio / 0.3).clamp(0.0, 1.0)) * 25;
+    if (m.debtPlanned > 0) {
+      insights.add((debtRatio <= 0.15, 'Dívidas comprometem ${pct(debtRatio)} da sua renda.'));
+    }
+
+    final budgeted = [...m.fixed.lines, ...m.variable.lines].where((l) => l.budget > 0).toList();
+    final within = budgeted.where((l) => l.actual <= l.budget).length;
+    final bScore = budgeted.isEmpty ? 10.0 : within / budgeted.length * 20;
+    if (budgeted.isEmpty) {
+      insights.add((false, 'Defina orçamentos nas categorias para acompanhar seus limites.'));
+    } else if (within < budgeted.length) {
+      insights.add((false, '${budgeted.length - within} categoria(s) acima do orçamento.'));
+    } else {
+      insights.add((true, 'Todas as categorias dentro do orçamento.'));
+    }
+
+    final iScore = m.investPlanned > 0
+        ? (m.investActual / m.investPlanned).clamp(0.0, 1.0) * 15
+        : (portfolio > 0 ? 8.0 : 0.0);
+    if (m.investPlanned > 0 && m.investActual < m.investPlanned) {
+      insights.add((false, 'Faltam ${brl(m.investPlanned - m.investActual)} para a meta de aportes do mês.'));
+    }
+    final free = m.income - spent - math.max(m.investPlanned, m.investActual);
+    if (free > 0) insights.add((true, 'Potencial de investir mais ${brl(free)} neste mês.'));
+
+    return HealthScore((sScore + dScore + bScore + iScore).round().clamp(0, 100), insights);
+  }
+}
+
+class _HealthCard extends StatelessWidget {
+  final HealthScore health;
+  const _HealthCard({required this.health});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Text('Saúde financeira', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 12),
+      SizedBox(
+        width: 220,
+        height: 120,
+        child: CustomPaint(
+          painter: _GaugePainter(health.score / 100, Theme.of(context).colorScheme.surfaceContainerHighest),
+          child: Align(
+            alignment: const Alignment(0, 0.7),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('${health.score}', style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
+              Text(health.label, style: const TextStyle(fontWeight: FontWeight.w500)),
+            ]),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      for (final i in health.insights)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(i.$1 ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+                size: 18, color: i.$1 ? incomeColor : debtColor),
+            const SizedBox(width: 8),
+            Expanded(child: Text(i.$2)),
+          ]),
+        ),
+    ]);
+  }
+}
+
+class _GaugePainter extends CustomPainter {
+  final double value;
+  final Color track;
+  _GaugePainter(this.value, this.track);
+
+  static const _colors = [Color(0xFFC0504D), Color(0xFFE08A3C), Color(0xFFF2C94C), Color(0xFF6FBF73), Color(0xFF5B8DEF)];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = math.min(size.width / 2, size.height) - 10;
+    final center = Offset(size.width / 2, size.height - 4);
+    final rect = Rect.fromCircle(center: center, radius: r);
+    const stroke = 14.0;
+    final seg = math.pi / _colors.length;
+    for (var i = 0; i < _colors.length; i++) {
+      final p = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.butt
+        ..color = _colors[i];
+      canvas.drawArc(rect, math.pi + i * seg + 0.03, seg - 0.06, false, p);
+    }
+    final a = math.pi + math.pi * value.clamp(0.0, 1.0);
+    final knob = center + Offset(math.cos(a), math.sin(a)) * r;
+    canvas.drawCircle(knob, 9, Paint()..color = Colors.white);
+    canvas.drawCircle(knob, 9, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = track);
+  }
+
+  @override
+  bool shouldRepaint(_GaugePainter old) => old.value != value;
+}

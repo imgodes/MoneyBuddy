@@ -1,0 +1,434 @@
+import '../utils/month.dart';
+
+enum ExpenseGroup { fixed, variable }
+
+extension ExpenseGroupX on ExpenseGroup {
+  String get label => this == ExpenseGroup.fixed ? 'Gastos Fixos' : 'Gastos Variáveis';
+}
+
+Map<String, double> _doubleMap(dynamic m) =>
+    (m as Map?)?.map((k, v) => MapEntry(k as String, (v as num).toDouble())) ?? {};
+
+/// Categoria personalizável de gasto (fixo ou variável) com orçamento mensal.
+class Category {
+  final String id;
+  String name;
+  ExpenseGroup group;
+  int color;
+
+  /// Orçamento padrão para todo mês.
+  double monthlyBudget;
+
+  /// Orçamento específico de um mês (chave "yyyy-MM"), sobrescreve o padrão.
+  Map<String, double> budgetOverrides;
+
+  Category({
+    required this.id,
+    required this.name,
+    required this.group,
+    required this.color,
+    this.monthlyBudget = 0,
+    Map<String, double>? budgetOverrides,
+  }) : budgetOverrides = budgetOverrides ?? {};
+
+  double budgetFor(YearMonth ym) => budgetOverrides[ym.key] ?? monthlyBudget;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'group': group.name,
+        'color': color,
+        'monthlyBudget': monthlyBudget,
+        'budgetOverrides': budgetOverrides,
+      };
+
+  factory Category.fromJson(Map<String, dynamic> j) => Category(
+        id: j['id'],
+        name: j['name'],
+        group: ExpenseGroup.values.byName(j['group']),
+        color: j['color'],
+        monthlyBudget: (j['monthlyBudget'] as num?)?.toDouble() ?? 0,
+        budgetOverrides: _doubleMap(j['budgetOverrides']),
+      );
+}
+
+/// Cartão de crédito. O gasto entra no mês do vencimento da fatura.
+class CreditCard {
+  final String id;
+  String name;
+
+  /// Dia em que a fatura fecha. Compras a partir deste dia vão para a próxima fatura.
+  int closingDay;
+
+  /// Dia de vencimento da fatura.
+  int dueDay;
+  int color;
+
+  CreditCard({
+    required this.id,
+    required this.name,
+    required this.closingDay,
+    required this.dueDay,
+    required this.color,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'closingDay': closingDay,
+        'dueDay': dueDay,
+        'color': color,
+      };
+
+  factory CreditCard.fromJson(Map<String, dynamic> j) => CreditCard(
+        id: j['id'],
+        name: j['name'],
+        closingDay: j['closingDay'],
+        dueDay: j['dueDay'],
+        color: j['color'],
+      );
+}
+
+/// Receita (salário, extra...). Pode ser recorrente mensal.
+class Income {
+  final String id;
+  String description;
+  double amount;
+  YearMonth startMonth;
+  bool recurring;
+  YearMonth? endMonth;
+  Map<String, double> overrides;
+
+  Income({
+    required this.id,
+    required this.description,
+    required this.amount,
+    required this.startMonth,
+    this.recurring = true,
+    this.endMonth,
+    Map<String, double>? overrides,
+  }) : overrides = overrides ?? {};
+
+  double amountFor(YearMonth ym) {
+    if (!recurring) return ym == startMonth ? (overrides[ym.key] ?? amount) : 0;
+    if (ym < startMonth) return 0;
+    if (endMonth != null && ym > endMonth!) return 0;
+    return overrides[ym.key] ?? amount;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'description': description,
+        'amount': amount,
+        'startMonth': startMonth.key,
+        'recurring': recurring,
+        'endMonth': endMonth?.key,
+        'overrides': overrides,
+      };
+
+  factory Income.fromJson(Map<String, dynamic> j) => Income(
+        id: j['id'],
+        description: j['description'],
+        amount: (j['amount'] as num).toDouble(),
+        startMonth: YearMonth.parse(j['startMonth']),
+        recurring: j['recurring'] ?? true,
+        endMonth: j['endMonth'] == null ? null : YearMonth.parse(j['endMonth']),
+        overrides: _doubleMap(j['overrides']),
+      );
+}
+
+/// Lançamento de gasto (fixo ou variável).
+///
+/// - Fixo recorrente: repete todo mês a partir do mês de cobrança da [date].
+/// - Variável/fixo não recorrente: [installments] parcelas mensais (1 = à vista).
+/// Se [cardId] estiver preenchido, o mês de cobrança segue a fatura do cartão.
+class Expense {
+  final String id;
+  String description;
+  ExpenseGroup group;
+  String categoryId;
+
+  /// Valor mensal (fixo recorrente) ou valor de CADA parcela.
+  double amount;
+
+  /// Data da compra / primeiro lançamento.
+  DateTime date;
+  String? cardId;
+  int installments;
+  bool recurring;
+  YearMonth? endMonth;
+
+  /// Ajuste de valor em um mês específico (fixo recorrente).
+  Map<String, double> overrides;
+
+  /// Meses marcados como pagos.
+  Set<String> paidMonths;
+  String notes;
+
+  Expense({
+    required this.id,
+    required this.description,
+    required this.group,
+    required this.categoryId,
+    required this.amount,
+    required this.date,
+    this.cardId,
+    this.installments = 1,
+    this.recurring = false,
+    this.endMonth,
+    Map<String, double>? overrides,
+    Set<String>? paidMonths,
+    this.notes = '',
+  })  : overrides = overrides ?? {},
+        paidMonths = paidMonths ?? {};
+
+  double get totalAmount => recurring ? amount : amount * installments;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'description': description,
+        'group': group.name,
+        'categoryId': categoryId,
+        'amount': amount,
+        'date': date.toIso8601String(),
+        'cardId': cardId,
+        'installments': installments,
+        'recurring': recurring,
+        'endMonth': endMonth?.key,
+        'overrides': overrides,
+        'paidMonths': paidMonths.toList(),
+        'notes': notes,
+      };
+
+  factory Expense.fromJson(Map<String, dynamic> j) => Expense(
+        id: j['id'],
+        description: j['description'],
+        group: ExpenseGroup.values.byName(j['group']),
+        categoryId: j['categoryId'],
+        amount: (j['amount'] as num).toDouble(),
+        date: DateTime.parse(j['date']),
+        cardId: j['cardId'],
+        installments: j['installments'] ?? 1,
+        recurring: j['recurring'] ?? false,
+        endMonth: j['endMonth'] == null ? null : YearMonth.parse(j['endMonth']),
+        overrides: _doubleMap(j['overrides']),
+        paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
+        notes: j['notes'] ?? '',
+      );
+}
+
+/// Dívida parcelada (financiamento, empréstimo, acordo...).
+class Debt {
+  final String id;
+  String name;
+  String creditor;
+  double monthlyPayment;
+  int totalInstallments;
+
+  /// Mês em que a parcela 1 foi/será paga.
+  YearMonth firstMonth;
+
+  /// Valor pago de fato em um mês (se diferente da parcela prevista).
+  Map<String, double> paidAmounts;
+  String notes;
+
+  Debt({
+    required this.id,
+    required this.name,
+    this.creditor = '',
+    required this.monthlyPayment,
+    required this.totalInstallments,
+    required this.firstMonth,
+    Map<String, double>? paidAmounts,
+    this.notes = '',
+  }) : paidAmounts = paidAmounts ?? {};
+
+  YearMonth get lastMonth => firstMonth.add(totalInstallments - 1);
+
+  /// Número da parcela (1..N) que cai em [ym], ou null se fora do período.
+  int? installmentAt(YearMonth ym) {
+    final n = ym.diff(firstMonth) + 1;
+    return (n >= 1 && n <= totalInstallments) ? n : null;
+  }
+
+  double plannedFor(YearMonth ym) => installmentAt(ym) == null ? 0 : monthlyPayment;
+
+  double actualFor(YearMonth ym) => installmentAt(ym) == null ? 0 : (paidAmounts[ym.key] ?? monthlyPayment);
+
+  /// Parcelas já pagas considerando [ref] como mês atual (a parcela do mês conta como paga).
+  int paidCount(YearMonth ref) => (ref.diff(firstMonth) + 1).clamp(0, totalInstallments);
+
+  int remainingCount(YearMonth ref) => totalInstallments - paidCount(ref);
+
+  double remainingBalance(YearMonth ref) => remainingCount(ref) * monthlyPayment;
+
+  double get totalAmount => monthlyPayment * totalInstallments;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'creditor': creditor,
+        'monthlyPayment': monthlyPayment,
+        'totalInstallments': totalInstallments,
+        'firstMonth': firstMonth.key,
+        'paidAmounts': paidAmounts,
+        'notes': notes,
+      };
+
+  factory Debt.fromJson(Map<String, dynamic> j) => Debt(
+        id: j['id'],
+        name: j['name'],
+        creditor: j['creditor'] ?? '',
+        monthlyPayment: (j['monthlyPayment'] as num).toDouble(),
+        totalInstallments: j['totalInstallments'],
+        firstMonth: YearMonth.parse(j['firstMonth']),
+        paidAmounts: _doubleMap(j['paidAmounts']),
+        notes: j['notes'] ?? '',
+      );
+}
+
+const investmentTypes = [
+  'Renda fixa (CDB/LCI/LCA)',
+  'Tesouro Direto',
+  'Ações',
+  'FIIs',
+  'ETFs',
+  'Previdência',
+  'Cripto',
+  'Reserva de emergência',
+  'Outros',
+];
+
+/// Investimento com aportes e saldos informados mês a mês.
+class Investment {
+  final String id;
+  String name;
+  String type;
+
+  /// Rentabilidade esperada ao ano (0.12 = 12% a.a.), usada em projeções.
+  double expectedAnnualRate;
+
+  /// Aporte mensal planejado (orçamento).
+  double plannedMonthlyContribution;
+
+  /// Valor que já existia quando o investimento foi cadastrado.
+  double initialAmount;
+  YearMonth startMonth;
+
+  /// Aportes reais por mês.
+  Map<String, double> contributions;
+
+  /// Saldo informado (extrato) ao fim de cada mês.
+  Map<String, double> balances;
+
+  Investment({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.expectedAnnualRate,
+    this.plannedMonthlyContribution = 0,
+    this.initialAmount = 0,
+    required this.startMonth,
+    Map<String, double>? contributions,
+    Map<String, double>? balances,
+  })  : contributions = contributions ?? {},
+        balances = balances ?? {};
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'type': type,
+        'expectedAnnualRate': expectedAnnualRate,
+        'plannedMonthlyContribution': plannedMonthlyContribution,
+        'initialAmount': initialAmount,
+        'startMonth': startMonth.key,
+        'contributions': contributions,
+        'balances': balances,
+      };
+
+  factory Investment.fromJson(Map<String, dynamic> j) => Investment(
+        id: j['id'],
+        name: j['name'],
+        type: j['type'],
+        expectedAnnualRate: (j['expectedAnnualRate'] as num).toDouble(),
+        plannedMonthlyContribution: (j['plannedMonthlyContribution'] as num?)?.toDouble() ?? 0,
+        initialAmount: (j['initialAmount'] as num?)?.toDouble() ?? 0,
+        startMonth: YearMonth.parse(j['startMonth']),
+        contributions: _doubleMap(j['contributions']),
+        balances: _doubleMap(j['balances']),
+      );
+}
+
+class Settings {
+  /// Saldo em conta corrente hoje — ponto de partida da projeção.
+  double currentCash;
+
+  /// Inflação anual estimada (para valores reais nas simulações).
+  double inflationRate;
+
+  /// Ano de nascimento (para o simulador de independência financeira).
+  int? birthYear;
+
+  Settings({this.currentCash = 0, this.inflationRate = 0.045, this.birthYear});
+
+  Map<String, dynamic> toJson() => {'currentCash': currentCash, 'inflationRate': inflationRate, 'birthYear': birthYear};
+
+  factory Settings.fromJson(Map<String, dynamic>? j) => Settings(
+        currentCash: (j?['currentCash'] as num?)?.toDouble() ?? 0,
+        inflationRate: (j?['inflationRate'] as num?)?.toDouble() ?? 0.045,
+        birthYear: j?['birthYear'] as int?,
+      );
+}
+
+class AppData {
+  List<Category> categories;
+  List<CreditCard> cards;
+  List<Income> incomes;
+  List<Expense> expenses;
+  List<Debt> debts;
+  List<Investment> investments;
+  Settings settings;
+
+  AppData({
+    List<Category>? categories,
+    List<CreditCard>? cards,
+    List<Income>? incomes,
+    List<Expense>? expenses,
+    List<Debt>? debts,
+    List<Investment>? investments,
+    Settings? settings,
+  })  : categories = categories ?? [],
+        cards = cards ?? [],
+        incomes = incomes ?? [],
+        expenses = expenses ?? [],
+        debts = debts ?? [],
+        investments = investments ?? [],
+        settings = settings ?? Settings();
+
+  static const schemaVersion = 1;
+
+  Map<String, dynamic> toJson() => {
+        'version': schemaVersion,
+        'categories': categories.map((e) => e.toJson()).toList(),
+        'cards': cards.map((e) => e.toJson()).toList(),
+        'incomes': incomes.map((e) => e.toJson()).toList(),
+        'expenses': expenses.map((e) => e.toJson()).toList(),
+        'debts': debts.map((e) => e.toJson()).toList(),
+        'investments': investments.map((e) => e.toJson()).toList(),
+        'settings': settings.toJson(),
+      };
+
+  factory AppData.fromJson(Map<String, dynamic> j) {
+    List<T> list<T>(String k, T Function(Map<String, dynamic>) f) =>
+        ((j[k] as List?) ?? []).map((e) => f(Map<String, dynamic>.from(e))).toList();
+    return AppData(
+      categories: list('categories', Category.fromJson),
+      cards: list('cards', CreditCard.fromJson),
+      incomes: list('incomes', Income.fromJson),
+      expenses: list('expenses', Expense.fromJson),
+      debts: list('debts', Debt.fromJson),
+      investments: list('investments', Investment.fromJson),
+      settings: Settings.fromJson(j['settings'] == null ? null : Map<String, dynamic>.from(j['settings'])),
+    );
+  }
+}

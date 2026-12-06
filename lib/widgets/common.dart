@@ -1,0 +1,409 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/app_state.dart';
+import '../theme.dart';
+import '../utils/format.dart';
+import '../utils/month.dart';
+
+/// Seletor "< Dezembro 2026 >" ligado ao mês global.
+class MonthSelector extends StatelessWidget {
+  const MonthSelector({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final isCurrent = s.selectedMonth == YearMonth.now();
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => s.shiftMonth(-1), tooltip: 'Mês anterior'),
+      InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: isCurrent ? null : () => s.setMonth(YearMonth.now()),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(s.selectedMonth.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            if (!isCurrent)
+              Text('voltar para hoje', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary)),
+          ]),
+        ),
+      ),
+      IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => s.shiftMonth(1), tooltip: 'Próximo mês'),
+    ]);
+  }
+}
+
+class SectionCard extends StatelessWidget {
+  final String? title;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const SectionCard({super.key, this.title, this.trailing, required this.child, this.padding = const EdgeInsets.all(16)});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: padding,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (title != null) ...[
+            Row(children: [
+              Expanded(child: Text(title!, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
+              ?trailing,
+            ]),
+            const SizedBox(height: 12),
+          ],
+          child,
+        ]),
+      ),
+    );
+  }
+}
+
+class StatTile extends StatelessWidget {
+  final String label;
+  final double value;
+  final Color? color;
+  final String? subtitle;
+  final IconData? icon;
+
+  const StatTile({super.key, required this.label, required this.value, this.color, this.subtitle, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 6)],
+            Expanded(child: Text(label, style: t.bodySmall, overflow: TextOverflow.ellipsis)),
+          ]),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(brl(value), style: t.titleLarge?.copyWith(color: color, fontWeight: FontWeight.w600)),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(subtitle!, style: t.bodySmall?.copyWith(color: t.bodySmall?.color?.withValues(alpha: 0.7))),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Grid responsivo de tiles.
+class TileGrid extends StatelessWidget {
+  final List<Widget> children;
+  final double minTileWidth;
+  const TileGrid({super.key, required this.children, this.minTileWidth = 170});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final cols = (c.maxWidth / minTileWidth).floor().clamp(1, children.length);
+      const gap = 12.0;
+      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(spacing: gap, runSpacing: gap, children: [for (final ch in children) SizedBox(width: w, child: ch)]);
+    });
+  }
+}
+
+/// Barra "orçado x real": Mês R$X (Restam R$Y) — Meta R$Z.
+class BudgetBar extends StatelessWidget {
+  final double actual;
+  final double budget;
+  final Color color;
+  final bool compact;
+
+  const BudgetBar({super.key, required this.actual, required this.budget, required this.color, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme.bodySmall;
+    final over = budget > 0 && actual > budget;
+    final ratio = budget > 0 ? (actual / budget).clamp(0.0, 1.0) : (actual > 0 ? 1.0 : 0.0);
+    final barColor = over ? expenseColor : color;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: LinearProgressIndicator(
+          value: ratio,
+          minHeight: compact ? 5 : 7,
+          color: barColor,
+          backgroundColor: barColor.withValues(alpha: 0.12),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: 'Real: ${brl(actual)}'),
+              if (budget > 0)
+                TextSpan(
+                  text: over ? '  (estourou ${brl(actual - budget)})' : '  (restam ${brl(budget - actual)})',
+                  style: TextStyle(color: over ? expenseColor : null),
+                ),
+            ]),
+            style: t,
+          ),
+        ),
+        Text(budget > 0 ? 'Orçado: ${brl(budget)}' : 'Sem orçamento', style: t?.copyWith(color: brandColor)),
+      ]),
+    ]);
+  }
+}
+
+class MoneyField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final bool required;
+  final String? helper;
+  final bool autofocus;
+
+  const MoneyField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.required = true,
+    this.helper,
+    this.autofocus = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      autofocus: autofocus,
+      decoration: InputDecoration(labelText: label, prefixText: 'R\$ ', helperText: helper),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+      validator: (v) {
+        if (!required && (v == null || v.trim().isEmpty)) return null;
+        final p = parseMoney(v ?? '');
+        if (p == null) return 'Informe um valor';
+        if (p < 0) return 'Valor inválido';
+        return null;
+      },
+    );
+  }
+}
+
+class IntField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final int min;
+  final int? max;
+  final String? helper;
+  final ValueChanged<String>? onChanged;
+
+  const IntField({super.key, required this.controller, required this.label, this.min = 1, this.max, this.helper, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: InputDecoration(labelText: label, helperText: helper),
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      onChanged: onChanged,
+      validator: (v) {
+        final n = int.tryParse(v ?? '');
+        if (n == null) return 'Obrigatório';
+        if (n < min) return 'Mínimo $min';
+        if (max != null && n > max!) return 'Máximo $max';
+        return null;
+      },
+    );
+  }
+}
+
+Future<bool> confirmDialog(BuildContext context, String title, String message, {String confirm = 'Excluir'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(confirm)),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
+/// Diálogo simples para digitar um valor em R$.
+Future<double?> askMoney(BuildContext context, String title, {double? initial, String? message}) async {
+  final ctrl = TextEditingController(text: initial == null ? '' : moneyInput(initial));
+  final key = GlobalKey<FormState>();
+  return showDialog<double>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Form(
+        key: key,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (message != null) ...[Text(message), const SizedBox(height: 12)],
+          MoneyField(controller: ctrl, label: 'Valor', autofocus: true),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: () {
+            if (key.currentState!.validate()) Navigator.pop(c, parseMoney(ctrl.text));
+          },
+          child: const Text('Salvar'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Abre um formulário como bottom sheet (mobile) ou diálogo (telas largas).
+Future<T?> showFormSheet<T>(BuildContext context, Widget child) {
+  final wide = MediaQuery.sizeOf(context).width > 700;
+  if (wide) {
+    return showDialog<T>(
+      context: context,
+      builder: (c) => Dialog(
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560, maxHeight: 760), child: child),
+      ),
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (c) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: child),
+  );
+}
+
+/// Estrutura padrão de formulário com título, conteúdo rolável e botões.
+class FormScaffold extends StatelessWidget {
+  final String title;
+  final GlobalKey<FormState> formKey;
+  final List<Widget> children;
+  final VoidCallback onSave;
+  final VoidCallback? onDelete;
+
+  const FormScaffold({
+    super.key,
+    required this.title,
+    required this.formKey,
+    required this.children,
+    required this.onSave,
+    this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Form(
+      key: formKey,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
+          child: Row(children: [
+            Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+            if (onDelete != null)
+              IconButton(onPressed: onDelete, icon: const Icon(Icons.delete_outline), tooltip: 'Excluir'),
+          ]),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _spaced(children)),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: onSave, child: const Text('Salvar')),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  static List<Widget> _spaced(List<Widget> ws) => [
+        for (var i = 0; i < ws.length; i++) ...[if (i > 0) const SizedBox(height: 14), ws[i]],
+      ];
+}
+
+/// Seleção de mês (ano/mês) via diálogo.
+Future<YearMonth?> pickMonth(BuildContext context, YearMonth initial, {String? title}) async {
+  var year = initial.year;
+  return showDialog<YearMonth>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: Text(title ?? 'Escolha o mês'),
+        content: SizedBox(
+          width: 320,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              IconButton(onPressed: () => set(() => year--), icon: const Icon(Icons.chevron_left)),
+              Text('$year', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              IconButton(onPressed: () => set(() => year++), icon: const Icon(Icons.chevron_right)),
+            ]),
+            GridView.count(
+              shrinkWrap: true,
+              crossAxisCount: 4,
+              childAspectRatio: 1.6,
+              children: [
+                for (var m = 1; m <= 12; m++)
+                  Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: YearMonth(year, m) == initial
+                        ? FilledButton(
+                            style: ButtonStyle(padding: WidgetStateProperty.all(EdgeInsets.zero)),
+                            onPressed: () => Navigator.pop(c, YearMonth(year, m)),
+                            child: Text(YearMonth(year, m).shortLabel.split('/').first),
+                          )
+                        : OutlinedButton(
+                            style: ButtonStyle(padding: WidgetStateProperty.all(EdgeInsets.zero)),
+                            onPressed: () => Navigator.pop(c, YearMonth(year, m)),
+                            child: Text(YearMonth(year, m).shortLabel.split('/').first),
+                          ),
+                  ),
+              ],
+            ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar'))],
+      ),
+    ),
+  );
+}
+
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String message;
+  final Widget? action;
+  const EmptyState({super.key, required this.icon, required this.message, this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.outline;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+      child: Column(children: [
+        Icon(icon, size: 40, color: c),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center, style: TextStyle(color: c)),
+        if (action != null) ...[const SizedBox(height: 12), action!],
+      ]),
+    );
+  }
+}
