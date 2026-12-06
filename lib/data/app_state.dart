@@ -81,6 +81,14 @@ class AppState extends ChangeNotifier {
     await _prefs?.setString(_storageKey, jsonEncode(data.toJson()));
   }
 
+  /// Grava imediatamente alterações que ainda estavam aguardando o salvamento.
+  Future<void> flush() async {
+    if (_saveTimer?.isActive ?? false) {
+      _saveTimer!.cancel();
+      await _persist();
+    }
+  }
+
   @override
   void dispose() {
     _saveTimer?.cancel();

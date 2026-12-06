@@ -1,11 +1,13 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint, kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'self_updater.dart';
 
 const githubOwner = 'imgodes';
 const githubRepo = 'MoneyBuddy';
@@ -60,6 +62,8 @@ class ReleaseInfo {
     }
     return null;
   }
+
+  ReleaseAsset? get checksums => assets.where((a) => a.name == 'SHA256SUMS.txt').firstOrNull;
 }
 
 /// Compara versões "1.2.3" (ignora sufixo +build e pré-release). Retorna <0, 0 ou >0.
@@ -84,6 +88,9 @@ int compareVersions(String a, String b) {
 
 enum UpdateStatus { idle, checking, upToDate, available, error }
 
+/// Etapas da atualização automática (baixar → conferir → instalar e reabrir).
+enum InstallPhase { none, downloading, verifying, installing, failed }
+
 /// Consulta o GitHub Releases para saber se existe versão mais nova.
 class UpdateService extends ChangeNotifier {
   static const _lastCheckKey = 'update_last_check';
@@ -100,8 +107,26 @@ class UpdateService extends ChangeNotifier {
   bool autoCheck = true;
   String? _dismissed;
 
+  InstallPhase phase = InstallPhase.none;
+  /// Progresso do download (0..1), ou null se o tamanho for desconhecido.
+  double? progress;
+  String? installError;
+
+  SelfUpdateSupport? _support;
+  SelfUpdateSupport get selfUpdate => _support ??= selfUpdateSupport(os);
+
+  /// O app consegue baixar e instalar sozinho a versão disponível.
+  bool get canSelfUpdate =>
+      latest != null && latest!.assetFor(os) != null && latest!.checksums != null && selfUpdate.supported;
+
+  bool get installing =>
+      phase == InstallPhase.downloading || phase == InstallPhase.verifying || phase == InstallPhase.installing;
+
   /// Mostrar o aviso no app (atualização disponível e não dispensada).
-  bool get showBanner => status == UpdateStatus.available && latest != null && latest!.version != _dismissed;
+  bool get showBanner =>
+      installing ||
+      phase == InstallPhase.failed ||
+      (status == UpdateStatus.available && latest != null && latest!.version != _dismissed);
 
   String get os => kIsWeb
       ? 'web'
@@ -166,6 +191,72 @@ class UpdateService extends ChangeNotifier {
       status = silent ? UpdateStatus.idle : UpdateStatus.error;
     }
     notifyListeners();
+  }
+
+  /// Baixa o instalador, confere o SHA-256 com o SHA256SUMS.txt da release, instala e reabre o app.
+  /// [beforeRestart] roda antes de o app fechar (ex.: gravar dados pendentes).
+  Future<void> installUpdate({Future<void> Function()? beforeRestart}) async {
+    final release = latest;
+    final asset = release?.assetFor(os);
+    final sums = release?.checksums;
+    if (release == null || asset == null || sums == null || installing) return;
+    installError = null;
+    phase = InstallPhase.downloading;
+    progress = 0;
+    notifyListeners();
+    try {
+      final sumsRes = await _client.get(Uri.parse(sums.url)).timeout(const Duration(seconds: 30));
+      if (sumsRes.statusCode != 200) throw Exception('Não foi possível baixar os checksums (${sumsRes.statusCode}).');
+      final expected = parseChecksums(sumsRes.body)[asset.name];
+      if (expected == null) throw Exception('Checksum de ${asset.name} não encontrado na release.');
+
+      final dir = await Directory.systemTemp.createTemp('moneybuddy-update');
+      final file = File('${dir.path}/${asset.name}');
+      await _download(asset.url, file);
+
+      phase = InstallPhase.verifying;
+      progress = null;
+      notifyListeners();
+      final actual = await sha256OfFile(file);
+      if (actual != expected) {
+        await file.delete();
+        throw Exception('O arquivo baixado não confere com o checksum da release. Tente novamente.');
+      }
+
+      phase = InstallPhase.installing;
+      notifyListeners();
+      if (beforeRestart != null) await beforeRestart();
+      await installAndRestart(os, file);
+    } catch (e) {
+      installError = '$e'.replaceFirst('Exception: ', '');
+      phase = InstallPhase.failed;
+      progress = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _download(String url, File file) async {
+    final res = await _client.send(http.Request('GET', Uri.parse(url))..headers['User-Agent'] = 'MoneyBuddy-app');
+    if (res.statusCode != 200) throw Exception('Download falhou (${res.statusCode}).');
+    final total = res.contentLength;
+    var received = 0;
+    var lastNotified = -1.0;
+    final sink = file.openWrite();
+    try {
+      await for (final chunk in res.stream.timeout(const Duration(seconds: 60))) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (total != null && total > 0) {
+          progress = received / total;
+          if (progress! - lastNotified >= 0.01) {
+            lastNotified = progress!;
+            notifyListeners();
+          }
+        }
+      }
+    } finally {
+      await sink.close();
+    }
   }
 
   /// Abre o download do instalador do sistema atual (ou a página da release).

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../services/update_service.dart';
+import '../widgets/update_actions.dart';
 import 'agenda_screen.dart';
 
 import '../widgets/common.dart';
@@ -137,23 +138,51 @@ class _UpdateBanner extends StatelessWidget {
     final u = context.watch<UpdateService>();
     if (!u.showBanner) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
+    final failed = u.phase == InstallPhase.failed;
+    final fg = failed ? scheme.onErrorContainer : scheme.onPrimaryContainer;
+    final children = <Widget>[
+      Icon(failed ? Icons.error_outline : Icons.system_update_alt, color: fg),
+      const SizedBox(width: 12),
+    ];
+    if (u.installing) {
+      children.addAll([
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Text(installPhaseText(u), style: TextStyle(color: fg)),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(value: u.phase == InstallPhase.downloading ? u.progress : null),
+          ]),
+        ),
+        const SizedBox(width: 12),
+      ]);
+    } else if (failed) {
+      children.addAll([
+        Expanded(child: Text(installPhaseText(u), style: TextStyle(color: fg))),
+        TextButton(onPressed: u.openDownload, child: const Text('Baixar manualmente')),
+        FilledButton(onPressed: () => startSelfUpdate(context), child: const Text('Tentar de novo')),
+      ]);
+    } else {
+      children.addAll([
+        Expanded(
+          child: Text(
+            'Nova versão ${u.latest!.version} disponível (você tem a ${u.currentVersion}).'
+            '${!u.canSelfUpdate && u.selfUpdate.reason != null && u.os == 'macos' ? ' ${u.selfUpdate.reason}' : ''}',
+            style: TextStyle(color: fg),
+          ),
+        ),
+        TextButton(onPressed: u.openReleasePage, child: const Text('Novidades')),
+        if (u.canSelfUpdate)
+          FilledButton(onPressed: () => startSelfUpdate(context), child: const Text('Atualizar agora'))
+        else
+          FilledButton(onPressed: u.openDownload, child: const Text('Baixar')),
+        IconButton(onPressed: u.dismiss, icon: const Icon(Icons.close), tooltip: 'Lembrar depois'),
+      ]);
+    }
     return Material(
-      color: scheme.primaryContainer,
+      color: failed ? scheme.errorContainer : scheme.primaryContainer,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Row(children: [
-          Icon(Icons.system_update_alt, color: scheme.onPrimaryContainer),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Nova versão ${u.latest!.version} disponível (você tem a ${u.currentVersion}).',
-              style: TextStyle(color: scheme.onPrimaryContainer),
-            ),
-          ),
-          TextButton(onPressed: u.openReleasePage, child: const Text('Novidades')),
-          FilledButton(onPressed: u.openDownload, child: const Text('Baixar')),
-          IconButton(onPressed: u.dismiss, icon: const Icon(Icons.close), tooltip: 'Lembrar depois'),
-        ]),
+        child: Row(children: children),
       ),
     );
   }

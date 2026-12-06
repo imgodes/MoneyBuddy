@@ -6,6 +6,7 @@ import '../data/app_state.dart';
 import '../logic/billing.dart';
 import '../models/models.dart';
 import '../services/update_service.dart';
+import '../widgets/update_actions.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 
@@ -442,6 +443,11 @@ class _UpdatesCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('MoneyBuddy ${u.currentVersion}', style: const TextStyle(fontWeight: FontWeight.w600)),
               Text(statusText, style: Theme.of(context).textTheme.bodySmall),
+              if (u.phase != InstallPhase.none)
+                Text(installPhaseText(u), style: Theme.of(context).textTheme.bodySmall),
+              if (u.status == UpdateStatus.available && !u.canSelfUpdate && u.selfUpdate.reason != null)
+                Text('Atualização automática indisponível: ${u.selfUpdate.reason}',
+                    style: Theme.of(context).textTheme.bodySmall),
             ]),
           ),
         ]),
@@ -457,7 +463,13 @@ class _UpdatesCard extends StatelessWidget {
             icon: const Icon(Icons.refresh),
             label: const Text('Verificar agora'),
           ),
-          if (u.status == UpdateStatus.available)
+          if (u.status == UpdateStatus.available && u.canSelfUpdate)
+            FilledButton.icon(
+              onPressed: u.installing ? null : () => startSelfUpdate(context),
+              icon: const Icon(Icons.system_update_alt),
+              label: Text('Atualizar para ${u.latest!.version}'),
+            )
+          else if (u.status == UpdateStatus.available)
             FilledButton.icon(
               onPressed: u.openDownload,
               icon: const Icon(Icons.download),

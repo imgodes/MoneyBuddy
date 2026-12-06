@@ -144,4 +144,4 @@ jobs:
             - **Windows**: baixe o `-setup.exe` e siga o instalador. Se o SmartScreen avisar, clique em *Mais informações › Executar assim mesmo*.
             - **Linux (Debian/Ubuntu)**: `sudo apt install ./moneybuddy_*_amd64.deb`
 
-            O app verifica novas versões automaticamente (Configurações › Geral e backup).
+            A partir da 1.2.0 o app se atualiza sozinho (botão **Atualizar agora**). Quem está na 1.1.0 ou anterior precisa baixar esta versão manualmente uma vez.

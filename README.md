@@ -17,7 +17,7 @@ Baixe o instalador da [última versão](https://github.com/imgodes/MoneyBuddy/re
 > O app ainda não é assinado digitalmente, então macOS e Windows mostram um aviso na primeira execução.
 > No macOS, se aparecer "está danificado": `xattr -dr com.apple.quarantine /Applications/MoneyBuddy.app`
 
-O app verifica novas versões no GitHub automaticamente e avisa quando houver atualização.
+O app verifica novas versões no GitHub e se atualiza sozinho: clique em **Atualizar agora**, ele baixa, confere o checksum (SHA-256), instala e reabre. No Linux o sistema pede a senha para instalar o `.deb`; no macOS o app precisa estar na pasta *Aplicativos*.
 
 ## Funcionalidades (Fase 1)
 
@@ -79,6 +79,8 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/logic/finance.dart` – resumo mensal, projeção e matemática de investimentos
 - `lib/data/app_state.dart` – estado global e persistência
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
+- `lib/services/self_updater.dart` – download verificado e instalação automática por sistema
+- `lib/services/mac_migration.dart` – cópia única dos dados da antiga sandbox do macOS (até a 1.1)
 - `lib/import/` – leitura das faturas (Nubank CSV, Inter PDF) e regras de importação
 - `packaging/` – scripts dos instaladores (DMG, Inno Setup, .deb)
 - `lib/screens/` – telas
