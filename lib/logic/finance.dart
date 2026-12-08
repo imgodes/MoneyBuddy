@@ -226,6 +226,20 @@ class FinanceCalculator {
         investActual: investActual(ym),
       );
 
+  /// Saldo da conta no início de [ym]: o último saldo informado até [ym] somado ao resultado
+  /// real (receitas − saídas) de cada mês desde então. Null se nunca foi informado.
+  double? openingBalance(YearMonth ym) {
+    final informed = data.openingBalances.keys.map(YearMonth.parse).where((m) => m <= ym).toList()..sort();
+    if (informed.isEmpty) return null;
+    var m = informed.last;
+    var value = data.openingBalances[m.key]!;
+    while (m < ym) {
+      value += month(m).balanceActual;
+      m = m.add(1);
+    }
+    return value;
+  }
+
   /// Total de cada fatura de cartão que vence em [ym].
   Map<CreditCard, double> cardInvoices(YearMonth ym) {
     final out = <CreditCard, double>{};

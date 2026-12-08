@@ -441,6 +441,10 @@ class AppData {
   List<Investment> investments;
   Settings settings;
 
+  /// Saldo da conta corrente no início do mês ("2026-12" → valor), informado pelo usuário.
+  /// Meses sem valor herdam o saldo do mês anterior + o resultado real dele.
+  Map<String, double> openingBalances;
+
   AppData({
     List<Category>? categories,
     List<CreditCard>? cards,
@@ -449,7 +453,9 @@ class AppData {
     List<Debt>? debts,
     List<Investment>? investments,
     Settings? settings,
-  })  : categories = categories ?? [],
+    Map<String, double>? openingBalances,
+  })  : openingBalances = openingBalances ?? {},
+        categories = categories ?? [],
         cards = cards ?? [],
         incomes = incomes ?? [],
         expenses = expenses ?? [],
@@ -468,6 +474,7 @@ class AppData {
         'debts': debts.map((e) => e.toJson()).toList(),
         'investments': investments.map((e) => e.toJson()).toList(),
         'settings': settings.toJson(),
+        'openingBalances': openingBalances,
       };
 
   factory AppData.fromJson(Map<String, dynamic> j) {
@@ -481,6 +488,9 @@ class AppData {
       debts: list('debts', Debt.fromJson),
       investments: list('investments', Investment.fromJson),
       settings: Settings.fromJson(j['settings'] == null ? null : Map<String, dynamic>.from(j['settings'])),
+      openingBalances: {
+        for (final e in ((j['openingBalances'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toDouble(),
+      },
     );
   }
 }

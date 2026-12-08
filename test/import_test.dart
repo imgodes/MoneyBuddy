@@ -53,6 +53,26 @@ Data de corte: 05/12/2026
 LOJA ONLINE (Parcela 10 de 10) R\$ 125,89
 ''';
 
+// Pix no crédito (coluna Beneficiário, valor sem " - ") e cotação com 2 casas.
+const interPixText = '''FULANO DE TAL
+1111****2222 12/12/2026 R\$ 214,48
+Despesas da fatura
+CARTÃO 1111****3333
+Data Movimentação Beneficiário Valor
+24 de nov. 2026 PIX CRED A VISTA FULANO SOBRENOME R\$ 42,00
+24 de nov. 2026 JUROS PIX CREDITO - R\$ 3,47
+25 de nov. 2026 SERVICO GRINGO
+Valor em dólar americano: \$ 10,00
+Cotação do dólar americano: R\$ 5,50
+- R\$ 55,00
+28 de nov. 2026 PIX CRED PARCELADO (Parcela 01 de 04)
+Principal (R\$ 11,43) + Juros (R\$ 3,00)
+CICLANO BE R\$ 14,43
+29 de nov. 2026 PIX CRED A VISTA CLINICA MEDICA R\$ 99,58
+Limite de crédito total:
+R\$ 10.000,00
+''';
+
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
@@ -128,6 +148,28 @@ void main() {
       final c = analyzeStatement(statement: st, invoiceMonth: st.dueMonth!, cardId: 'inter', existing: []);
       final sum = c.where((x) => x.selected).fold(0.0, (a, x) => a + x.item.amount);
       expect(sum, closeTo(1234.56, 0.001));
+    });
+  });
+
+  group('Inter: Pix no crédito', () {
+    final st = InterStatementParser.parse(interPixText);
+
+    test('lê Pix à vista e parcelado sem confundir com a cotação', () {
+      expect(st.items.map((i) => (i.description, i.amount)).toList(), [
+        ('PIX CRED A VISTA FULANO SOBRENOME', 42.0),
+        ('JUROS PIX CREDITO', 3.47),
+        ('SERVICO GRINGO', 55.0),
+        ('PIX CRED PARCELADO CICLANO BE (Parcela 01 de 04)', 14.43),
+        ('PIX CRED A VISTA CLINICA MEDICA', 99.58),
+      ]);
+      final parc = st.items[3];
+      expect((parc.baseDescription, parc.installment, parc.installments), ('PIX CRED PARCELADO CICLANO BE', 1, 4));
+      expect(st.items.every((i) => i.kind == ItemKind.purchase), isTrue);
+    });
+
+    test('soma bate com o total da fatura', () {
+      final c = analyzeStatement(statement: st, invoiceMonth: st.dueMonth!, cardId: 'inter', existing: []);
+      expect(c.where((x) => x.selected).fold(0.0, (a, x) => a + x.item.amount), closeTo(214.48, 0.001));
     });
   });
 

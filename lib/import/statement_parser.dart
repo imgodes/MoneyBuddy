@@ -239,6 +239,10 @@ class InterStatementParser {
 
   static final _dateStart = RegExp(r'^(\d{1,2}) de ([a-zA-Zç]{3})\.? (\d{4})\s+(.*)$');
   static final _amountEnd = RegExp(r'^(.*?)\s*-\s*(\+\s*)?R\$\s*([\d.]+,\d{2})\s*$');
+  // Pix no crédito: a coluna "Beneficiário" vem preenchida e o valor não tem o " - ".
+  // Ex.: "PIX CRED A VISTA FULANO DE TAL R$ 42,00".
+  static final _amountEndNoDash = RegExp(r'^(.*\S)\s+R\$\s*([\d.]+,\d{2})\s*$');
+  static final _installmentTag = RegExp(r'\s*\(Parcela\s+\d+\s+de\s+\d+\)', caseSensitive: false);
   static final _cardHeader = RegExp(r'^CART[ÃA]O\s+\d{4}\*{4}(\d{4})\s*$', caseSensitive: false);
   static final _dueHeader = RegExp(r'^\d{4}\*{4}\d{4}\s+(\d{2})/(\d{2})/(\d{4})\s+R\$\s*([\d.]+,\d{2})');
 
@@ -301,8 +305,12 @@ class InterStatementParser {
         final date = DateTime(int.parse(ds.group(3)!), month, int.parse(ds.group(1)!));
         final rest = ds.group(4)!;
         final am = _amountEnd.firstMatch(rest);
+        final nd = am == null ? _amountEndNoDash.firstMatch(rest) : null;
         if (am != null) {
           emit(date, am.group(1)!.trim(), am.group(3)!, am.group(2) != null);
+          pendingDate = null;
+        } else if (nd != null) {
+          emit(date, nd.group(1)!.trim(), nd.group(2)!, false);
           pendingDate = null;
         } else {
           pendingDate = date;
@@ -317,8 +325,18 @@ class InterStatementParser {
         if (am != null && am.group(1)!.trim().isEmpty) {
           emit(pendingDate, pendingDesc!, am.group(3)!, am.group(2) != null);
           pendingDate = null;
+          continue;
         }
-        // Demais linhas (cotação do dólar etc.) são ignoradas.
+        // Pix no crédito parcelado: "PIX CRED PARCELADO (Parcela 01 de 04)" / "Principal (...) + Juros (...)"
+        // / "BENEFICIÁRIO R$ 14,43". Só para Pix, para não confundir com a linha da cotação do dólar.
+        final nd = _amountEndNoDash.firstMatch(line);
+        if (nd != null && pendingDesc!.toUpperCase().startsWith('PIX CRED')) {
+          final tag = _installmentTag.firstMatch(pendingDesc)?.group(0)?.trim() ?? '';
+          final desc = '${pendingDesc.replaceFirst(_installmentTag, '').trim()} ${nd.group(1)!.trim()} $tag'.trim();
+          emit(pendingDate, desc, nd.group(2)!, false);
+          pendingDate = null;
+        }
+        // Demais linhas (cotação do dólar, principal + juros etc.) são ignoradas.
       }
     }
 

@@ -29,6 +29,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Saúde financeira'), findsOneWidget);
 
+    // Saldo da conta no início do mês (aceita negativo) entra no saldo previsto.
+    expect(find.text('Toque para informar o saldo da conta'), findsOneWidget);
+    await tester.tap(find.text('Saldo no início do mês'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '-3,60');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(state.data.openingBalances[state.selectedMonth.key], -3.6);
+    expect(find.text('Informado por você'), findsOneWidget);
+
     for (final tab in ['Vencimentos', 'Lançamentos', 'Dívidas', 'Investimentos', 'Futuro', 'Resumo']) {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();

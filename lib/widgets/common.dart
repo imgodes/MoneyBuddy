@@ -68,31 +68,37 @@ class StatTile extends StatelessWidget {
   final Color? color;
   final String? subtitle;
   final IconData? icon;
+  final VoidCallback? onTap;
 
-  const StatTile({super.key, required this.label, required this.value, this.color, this.subtitle, this.icon});
+  const StatTile({super.key, required this.label, required this.value, this.color, this.subtitle, this.icon, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 6)],
-            Expanded(child: Text(label, style: t.bodySmall, overflow: TextOverflow.ellipsis)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 6)],
+              Expanded(child: Text(label, style: t.bodySmall, overflow: TextOverflow.ellipsis)),
+              if (onTap != null) Icon(Icons.edit_outlined, size: 14, color: t.bodySmall?.color),
+            ]),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(brl(value), style: t.titleLarge?.copyWith(color: color, fontWeight: FontWeight.w600)),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
+              Text(subtitle!, style: t.bodySmall?.copyWith(color: t.bodySmall?.color?.withValues(alpha: 0.7))),
+            ],
           ]),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(brl(value), style: t.titleLarge?.copyWith(color: color, fontWeight: FontWeight.w600)),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 2),
-            Text(subtitle!, style: t.bodySmall?.copyWith(color: t.bodySmall?.color?.withValues(alpha: 0.7))),
-          ],
-        ]),
+        ),
       ),
     );
   }
@@ -167,6 +173,7 @@ class MoneyField extends StatelessWidget {
   final bool required;
   final String? helper;
   final bool autofocus;
+  final bool allowNegative;
 
   const MoneyField({
     super.key,
@@ -175,6 +182,7 @@ class MoneyField extends StatelessWidget {
     this.required = true,
     this.helper,
     this.autofocus = false,
+    this.allowNegative = false,
   });
 
   @override
@@ -184,12 +192,12 @@ class MoneyField extends StatelessWidget {
       autofocus: autofocus,
       decoration: InputDecoration(labelText: label, prefixText: 'R\$ ', helperText: helper),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(allowNegative ? r'[0-9.,\-]' : r'[0-9.,]'))],
       validator: (v) {
         if (!required && (v == null || v.trim().isEmpty)) return null;
         final p = parseMoney(v ?? '');
         if (p == null) return 'Informe um valor';
-        if (p < 0) return 'Valor inválido';
+        if (p < 0 && !allowNegative) return 'Valor inválido';
         return null;
       },
     );
@@ -241,7 +249,8 @@ Future<bool> confirmDialog(BuildContext context, String title, String message, {
 }
 
 /// Diálogo simples para digitar um valor em R$.
-Future<double?> askMoney(BuildContext context, String title, {double? initial, String? message}) async {
+Future<double?> askMoney(BuildContext context, String title,
+    {double? initial, String? message, bool allowNegative = false, Widget? extraAction}) async {
   final ctrl = TextEditingController(text: initial == null ? '' : moneyInput(initial));
   final key = GlobalKey<FormState>();
   return showDialog<double>(
@@ -252,10 +261,11 @@ Future<double?> askMoney(BuildContext context, String title, {double? initial, S
         key: key,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (message != null) ...[Text(message), const SizedBox(height: 12)],
-          MoneyField(controller: ctrl, label: 'Valor', autofocus: true),
+          MoneyField(controller: ctrl, label: 'Valor', autofocus: true, allowNegative: allowNegative),
         ]),
       ),
       actions: [
+        ?extraAction,
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
         FilledButton(
           onPressed: () {

@@ -172,4 +172,35 @@ void main() {
     expect(rows.map((r) => r.net).toList(), [3000, 3500, 4000]);
     expect(calc.endingEvents(YearMonth(2026, 12), 3).single.month, YearMonth(2027, 1));
   });
+
+  test('saldo da conta no início do mês: informado e carregado para os meses seguintes', () {
+    final data = AppData(
+      incomes: [Income(id: 's', description: 'Salário', amount: 5000, startMonth: YearMonth(2026, 12))],
+      expenses: [
+        Expense(
+          id: 'a',
+          description: 'Aluguel',
+          group: ExpenseGroup.fixed,
+          categoryId: '',
+          amount: 1000,
+          date: DateTime(2026, 12, 8),
+          recurring: true,
+        ),
+      ],
+      openingBalances: {'2026-12': 3.6},
+    );
+    final calc = FinanceCalculator(data);
+    expect(calc.openingBalance(YearMonth(2026, 11)), isNull);
+    expect(calc.openingBalance(YearMonth(2026, 12)), 3.6);
+    expect(calc.openingBalance(YearMonth(2027, 1)), closeTo(4003.6, 1e-9));
+    expect(calc.openingBalance(YearMonth(2027, 2)), closeTo(8003.6, 1e-9));
+
+    // Um saldo informado mais recente substitui o calculado.
+    data.openingBalances['2027-02'] = 100;
+    expect(calc.openingBalance(YearMonth(2027, 3)), closeTo(4100, 1e-9));
+
+    final back = AppData.fromJson(data.toJson());
+    expect(back.openingBalances, {'2026-12': 3.6, '2027-02': 100.0});
+    expect(AppData.fromJson({}).openingBalances, isEmpty);
+  });
 }

@@ -246,6 +246,16 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// Informa (ou, com null, remove) o saldo da conta no início de [ym].
+  void setOpeningBalance(YearMonth ym, double? value) {
+    if (value == null) {
+      data.openingBalances.remove(ym.key);
+    } else {
+      data.openingBalances[ym.key] = value;
+    }
+    _changed();
+  }
+
   void updateSettings({double? currentCash, double? inflationRate, int? birthYear}) {
     if (currentCash != null) data.settings.currentCash = currentCash;
     if (birthYear != null) data.settings.birthYear = birthYear;

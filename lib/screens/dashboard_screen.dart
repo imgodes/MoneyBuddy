@@ -12,6 +12,22 @@ import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
 
+Future<void> _editOpening(BuildContext context, AppState s, YearMonth ym, double? current, bool informed) async {
+  final v = await askMoney(
+    context,
+    'Saldo da conta no início de ${ym.label}',
+    initial: current,
+    allowNegative: true,
+    message: 'Quanto havia na conta corrente no primeiro dia do mês, antes de entrar o salário e de pagar as contas.\n'
+        'Os meses seguintes são calculados a partir dele (saldo inicial + receitas − saídas).',
+    extraAction: informed
+        ? Builder(builder: (c) => TextButton(onPressed: () => Navigator.pop(c, double.nan), child: const Text('Remover')))
+        : null,
+  );
+  if (v == null) return;
+  s.setOpeningBalance(ym, v.isNaN ? null : v);
+}
+
 class DashboardScreen extends StatelessWidget {
   final ValueChanged<int> onNavigate;
   const DashboardScreen({super.key, required this.onNavigate});
@@ -24,6 +40,9 @@ class DashboardScreen extends StatelessWidget {
     final m = calc.month(ym);
     final invoices = calc.cardInvoices(ym);
     final health = HealthScore.of(m, calc.portfolioValue(ym));
+    final opening = calc.openingBalance(ym);
+    final informed = s.data.openingBalances.containsKey(ym.key);
+    final base = opening ?? 0;
 
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 900;
@@ -46,11 +65,22 @@ class DashboardScreen extends StatelessWidget {
             subtitle: 'Meta ${brl(m.investPlanned)}',
           ),
           StatTile(
+            label: 'Saldo no início do mês',
+            value: base,
+            icon: Icons.account_balance_outlined,
+            subtitle: opening == null
+                ? 'Toque para informar o saldo da conta'
+                : informed
+                    ? 'Informado por você'
+                    : 'Calculado do mês anterior',
+            onTap: () => _editOpening(context, s, ym, opening, informed),
+          ),
+          StatTile(
             label: 'Saldo previsto',
-            value: m.balanceExpected,
-            color: m.balanceExpected >= 0 ? incomeColor : expenseColor,
+            value: base + m.balanceExpected,
+            color: base + m.balanceExpected >= 0 ? incomeColor : expenseColor,
             icon: Icons.account_balance_wallet_outlined,
-            subtitle: 'Real até agora ${brl(m.balanceActual)}',
+            subtitle: 'Real até agora ${brl(base + m.balanceActual)}',
           ),
         ]),
         const SizedBox(height: 16),
