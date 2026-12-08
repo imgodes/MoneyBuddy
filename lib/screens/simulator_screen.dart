@@ -342,7 +342,10 @@ class _GrowthChart extends StatelessWidget {
               sideTitles: SideTitles(
                 showTitles: true,
                 reservedSize: 24,
-                getTitlesWidget: (v, m) => Text(xLabel(v), style: const TextStyle(fontSize: 10)),
+                // Só nos valores inteiros, para não repetir o rótulo (ex.: "1a" em 0,5 e 1,0).
+                getTitlesWidget: (v, m) => (v - v.roundToDouble()).abs() > 1e-6
+                    ? const SizedBox()
+                    : Text(xLabel(v), style: const TextStyle(fontSize: 10)),
               ),
             ),
           ),

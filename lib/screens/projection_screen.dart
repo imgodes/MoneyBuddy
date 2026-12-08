@@ -51,14 +51,15 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
             ]),
             const SizedBox(height: 16),
             TileGrid(children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
+              StatTile(
+                label: 'Saldo em conta hoje',
+                value: s.data.settings.currentCash,
+                icon: Icons.account_balance_wallet_outlined,
                 onTap: () async {
                   final v = await askMoney(context, 'Saldo em conta hoje',
                       initial: s.data.settings.currentCash, message: 'Soma das suas contas correntes (fora investimentos).');
                   if (v != null) s.updateSettings(currentCash: v);
                 },
-                child: StatTile(label: 'Saldo em conta hoje ✎', value: s.data.settings.currentCash, icon: Icons.account_balance_wallet_outlined),
               ),
               StatTile(
                 label: 'Caixa em ${last.month.shortLabel}',

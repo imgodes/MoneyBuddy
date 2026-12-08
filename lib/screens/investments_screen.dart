@@ -29,6 +29,7 @@ class InvestmentsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: null,
         onPressed: () => showFormSheet(context, const InvestmentForm()),
         icon: const Icon(Icons.add),
         label: const Text('Investimento'),

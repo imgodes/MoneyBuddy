@@ -19,28 +19,106 @@ Baixe o instalador da [última versão](https://github.com/imgodes/MoneyBuddy/re
 
 O app verifica novas versões no GitHub e se atualiza sozinho: clique em **Atualizar agora**, ele baixa, confere o checksum (SHA-256), instala e reabre. No Linux o sistema pede a senha para instalar o `.deb`; no macOS o app precisa estar na pasta *Aplicativos*.
 
-## Funcionalidades (Fase 1)
+## Funcionalidades
 
-- **Vencimentos**: calendário do mês com contas fixas, faturas de cartão, parcelas de dívidas e recebimentos, cada um com status (a pagar, vence em breve, atrasado, pago). Marque como pago com um clique; o Resumo mostra os próximos 7 dias.
-- **Resumo do mês**: receitas, gastos, dívidas, aportes e saldo previsto; nota de *saúde financeira* com dicas; gráfico por categoria; faturas de cartão que vencem no mês.
-- **Lançamentos** com **orçado x real** por categoria personalizável:
-  - **Receitas** (recorrentes ou pontuais, com dia do recebimento e ajuste por mês).
-  - **Gastos fixos**: recorrentes todo mês (com data de fim opcional), marcação de pago e ajuste de valor em um mês.
-  - **Gastos variáveis**: à vista ou parcelados, mostrando "parcela 3/10 · faltam 7". Dá para cadastrar um parcelamento que já está em andamento.
-- **Cartões de crédito**: dia de fechamento e de vencimento. Toda compra no cartão entra no **mês do vencimento da fatura** (compras a partir do fechamento vão para a fatura seguinte).
-- **Dívidas**: parcela mensal, quantas faltam, quando termina, saldo devedor, data em que fica livre de dívidas.
-- **Investimentos**: aportes e saldos mês a mês, rendimento real (R$ e %), rendimento do último mês, projeção em X anos.
-- **Futuro**: projeção de caixa, investimentos e patrimônio para 1 a 10 anos, mais os meses em que parcelas e dívidas terminam.
-- **Simuladores**: juros compostos (com ou sem inflação) e independência financeira.
-- **Importar fatura** (botão *Importar fatura* no topo):
-  - **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
-  - **Inter**: PDF da fatura (vencimento e total lidos do documento; o app confere se a soma bate).
-  - Tudo entra em **Sem categoria**. Toque no lançamento para categorizar; dá para aplicar a mesma categoria a todos com a mesma descrição.
-  - Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos ficam desmarcados.
-  - Parcelados entram com as parcelas restantes nos meses seguintes, e reimportar (ou importar a fatura seguinte) não duplica.
-- **Backup**: exportar/restaurar JSON em Configurações › Geral e backup.
+> As telas abaixo usam **dados fictícios**.
 
-Os dados ficam salvos localmente (shared_preferences).
+### Resumo do mês
+
+![Resumo do mês](docs/screenshots/resumo.png)
+
+A visão geral do mês selecionado:
+
+- **Receitas, gastos, dívidas e investido no mês**, cada um comparado com o orçado ou a meta.
+- **Saldo inicial**: quanto havia na conta no início do mês (toque no card para informar). Os meses seguintes são calculados sozinhos a partir dele.
+- **Saldo previsto**: saldo inicial + receitas − tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria). Embaixo, o **real até agora**, que deve bater com o saldo da conta.
+- **Orçado x Real** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta.
+- **Para onde vai o dinheiro**: gráfico por categoria.
+- **Próximos vencimentos** dos 7 dias seguintes e contas atrasadas.
+- **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
+- **Faturas que vencem no mês**, por cartão.
+
+Também tem tema escuro, que acompanha o sistema:
+
+![Resumo no tema escuro](docs/screenshots/resumo-escuro.png)
+
+### Vencimentos
+
+![Vencimentos](docs/screenshots/vencimentos.png)
+
+Agenda do mês para não esquecer nenhuma conta (e para quem divide as contas da casa acompanhar):
+
+- **Calendário** com o total a pagar em cada dia e um ponto colorido por status: atrasado, vence em breve, a pagar, pago e receita.
+- **Lista por dia** com contas fixas, parcelas de boletos, **faturas de cartão** (no dia do vencimento) e **parcelas de dívidas**, além dos recebimentos (no dia em que o salário cai).
+- Marque como **pago** ou **recebido** com um clique. Clique num dia do calendário para ver só aquele dia.
+- Filtros **Tudo**, **Só contas** e **Pendentes**, e totais de *a pagar*, *já pago*, *atrasado* e *a receber*.
+
+### Lançamentos
+
+![Lançamentos](docs/screenshots/lancamentos.png)
+
+Receitas, gastos fixos e gastos variáveis do mês, organizados por **categoria** com **orçado x real**:
+
+- **Receitas**: recorrentes ou pontuais, com o dia em que caem na conta e ajuste de valor em um mês específico.
+- **Gastos fixos**: recorrentes todo mês (com data de fim opcional), com dia de vencimento e marcação de pago.
+- **Gastos variáveis**: à vista ou parcelados, mostrando "parcela 3/10 · faltam 7". Dá para cadastrar um parcelamento que já está em andamento.
+- **Cartões de crédito**: cada cartão tem dia de fechamento e de vencimento. A compra entra no **mês em que a fatura vence**; compras a partir do fechamento vão para a fatura seguinte.
+- **Sem categoria**: o que veio da importação de faturas aparece destacado no topo. Clique para escolher a categoria, e aplique a mesma categoria a todos com a mesma descrição.
+
+### Importar fatura
+
+![Importar fatura](docs/screenshots/importar.png)
+
+Botão **Importar fatura** no topo do app:
+
+- **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
+- **Inter**: PDF da fatura. O vencimento e o total são lidos do documento, e o app confere se a soma dos lançamentos bate com o total. Inclui *Pix no crédito* (à vista e parcelado).
+- Tudo entra em **Sem categoria** para você categorizar depois.
+- Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos vêm desmarcados.
+- Parcelados entram com as parcelas restantes nos meses seguintes. Reimportar a mesma fatura (ou importar a seguinte) não duplica lançamentos.
+
+### Dívidas
+
+![Dívidas](docs/screenshots/dividas.png)
+
+- Parcela mensal, dia de vencimento, quantas já foram pagas e quantas faltam.
+- **Saldo devedor** restante e mês em que cada dívida termina.
+- **Livre de dívidas em**: quando a última dívida acaba.
+- Registro do valor realmente pago em cada mês (quando paga com desconto ou juros).
+
+### Investimentos
+
+![Investimentos](docs/screenshots/investimentos.png)
+
+- Cada investimento com tipo, **rentabilidade esperada**, aporte planejado e aportes reais mês a mês.
+- Informe o **saldo do extrato** no fim do mês para ver o **rendimento real** em R$ e %, inclusive o do último mês.
+- Totais de patrimônio investido, total aportado, rendimento acumulado e meta de aporte do mês.
+
+### Futuro
+
+![Futuro](docs/screenshots/futuro.png)
+
+- Projeção de **caixa**, **investimentos** e **patrimônio** de 12 meses a 10 anos, a partir do saldo em conta de hoje.
+- Tabela **mês a mês** com receitas, fixos, variáveis, dívidas, aportes e sobra.
+- **Alívios no orçamento**: os meses em que parcelas e dívidas terminam e quanto isso libera por mês.
+
+### Simuladores
+
+![Simuladores](docs/screenshots/simulador.png)
+
+- **Juros compostos**: quanto você terá em X anos com valor inicial, aporte mensal e rentabilidade, com opção de descontar a inflação.
+- **Independência financeira**: quanto precisa ter investido, e aportar por mês, para viver de renda na idade que você escolher.
+
+### Configurações
+
+![Configurações](docs/screenshots/configuracoes.png)
+
+- **Categorias** personalizáveis por grupo (fixos e variáveis), com cor, orçamento mensal (e ajuste por mês) e ordem arrastável.
+- **Cartões** com dia de fechamento e de vencimento.
+- **Geral e backup**: inflação usada nos simuladores, ano de nascimento, exportar e restaurar os dados em JSON.
+- **Atualizações**: o app verifica novas versões no GitHub e se atualiza sozinho (ver [Download](#download)).
+
+Os dados ficam salvos **só no seu computador** (shared_preferences); nada é enviado para servidores.
 
 ## Rodando
 
@@ -58,6 +136,12 @@ flutter build linux
 ```
 
 Testes: `flutter test`
+
+Imagens do README (geradas com dados fictícios, a partir das telas reais do app):
+
+```bash
+flutter test tool/screenshots/readme_screenshots_test.dart
+```
 
 ## Publicando uma nova versão
 
@@ -88,4 +172,4 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 ## Fase 2 (planejado)
 
 - Integração com a B3 para importar posição de investimentos.
-- Importação de faturas de cartão (por banco).
+- Importação de faturas de outros bancos (hoje: Nubank e Inter).

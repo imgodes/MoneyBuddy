@@ -65,7 +65,7 @@ class DashboardScreen extends StatelessWidget {
             subtitle: 'Meta ${brl(m.investPlanned)}',
           ),
           StatTile(
-            label: 'Saldo no início do mês',
+            label: 'Saldo inicial',
             value: base,
             icon: Icons.account_balance_outlined,
             subtitle: opening == null

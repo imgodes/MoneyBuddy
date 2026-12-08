@@ -44,6 +44,7 @@ class _EntriesScreenState extends State<EntriesScreen> with SingleTickerProvider
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: null,
         onPressed: _add,
         icon: const Icon(Icons.add),
         label: Text(_tabs.index == 0 ? 'Receita' : 'Gasto'),

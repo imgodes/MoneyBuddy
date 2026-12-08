@@ -31,7 +31,7 @@ void main() {
 
     // Saldo da conta no início do mês (aceita negativo) entra no saldo previsto.
     expect(find.text('Toque para informar o saldo da conta'), findsOneWidget);
-    await tester.tap(find.text('Saldo no início do mês'));
+    await tester.tap(find.text('Saldo inicial'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, '-3,60');
     await tester.tap(find.text('Salvar'));
