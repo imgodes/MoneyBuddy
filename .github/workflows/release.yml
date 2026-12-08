@@ -47,7 +47,9 @@ jobs:
 
   macos:
     needs: [version, test]
-    runs-on: macos-latest
+    # Intel: as máquinas arm64 do GitHub vêm sendo canceladas por falta de capacidade.
+    # O build Release do Flutter é universal (x86_64 + arm64), conferido abaixo.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -57,6 +59,16 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build macos --release --build-name ${{ needs.version.outputs.version }} --build-number ${{ github.run_number }}
+      - name: Conferir binário universal (Intel e Apple Silicon)
+        run: |
+          APP=build/macos/Build/Products/Release/MoneyBuddy.app
+          bins=("$APP/Contents/MacOS/MoneyBuddy")
+          for f in "$APP"/Contents/Frameworks/*.framework; do n=$(basename "$f" .framework); bins+=("$f/$n"); done
+          for bin in "${bins[@]}"; do
+            archs=$(lipo -archs "$bin")
+            echo "$bin: $archs"
+            [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || { echo "::error::$bin não é universal ($archs)"; exit 1; }
+          done
       - run: packaging/macos/build_dmg.sh ${{ needs.version.outputs.version }}
       - uses: actions/upload-artifact@v4
         with:
