@@ -48,7 +48,13 @@ class DashboardScreen extends StatelessWidget {
       final wide = c.maxWidth >= 900;
       final left = <Widget>[
         TileGrid(minTileWidth: 145, children: [
-          StatTile(label: 'Receitas', value: m.income, color: incomeColor, icon: Icons.south_west),
+          StatTile(
+            label: 'Receitas',
+            value: m.income,
+            color: incomeColor,
+            icon: Icons.south_west,
+            subtitle: m.investWithdrawn > 0 ? '+ ${brl(m.investWithdrawn)} de resgates das caixinhas' : null,
+          ),
           StatTile(
             label: 'Gastos',
             value: m.expensesActual,
@@ -296,7 +302,8 @@ class HealthScore {
     if (m.income <= 0) {
       return HealthScore(0, [(false, 'Cadastre suas receitas em Lançamentos › Receitas para calcular sua saúde financeira.')]);
     }
-    final spent = m.fixed.expected + m.variable.expected + m.debtPlanned;
+    // Parcelas pagas com resgate de caixinha não pesam no orçamento.
+    final spent = m.fixed.expected + m.variable.expected + m.debtPlanned - m.investWithdrawn;
     final savingsRate = (m.income - spent) / m.income;
     final sScore = (savingsRate / 0.2).clamp(0.0, 1.0) * 40;
     insights.add(savingsRate >= 0

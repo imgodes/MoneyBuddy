@@ -288,7 +288,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
             onChanged: (_) => setState(() {}),
           )
         else
-          _DateField(
+          DateField(
             label: _recurring ? 'Primeira cobrança em (o dia é o dia de vencimento)' : 'Data da compra',
             date: _date,
             onChanged: (d) => setState(() => _date = d),
@@ -319,32 +319,6 @@ class _ExpenseFormState extends State<ExpenseForm> {
         ),
         TextFormField(controller: _notes, decoration: const InputDecoration(labelText: 'Observações (opcional)')),
       ],
-    );
-  }
-}
-
-class _DateField extends StatelessWidget {
-  final String label;
-  final DateTime date;
-  final ValueChanged<DateTime> onChanged;
-  const _DateField({required this.label, required this.date, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () async {
-        final d = await showDatePicker(
-          context: context,
-          initialDate: date,
-          firstDate: DateTime(2000),
-          lastDate: DateTime(2100),
-        );
-        if (d != null) onChanged(d);
-      },
-      child: InputDecorator(
-        decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.calendar_today, size: 18)),
-        child: Text(dateBr(date)),
-      ),
     );
   }
 }

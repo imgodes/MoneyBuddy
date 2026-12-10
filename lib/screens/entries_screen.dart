@@ -218,12 +218,18 @@ class _CategoryCard extends StatelessWidget {
         leading: CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.15), child: Icon(Icons.label, size: 16, color: color)),
         title: Row(children: [
           Expanded(child: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'Editar orçamento',
-            icon: Icon(Icons.edit_note, size: 20, color: hasOverride ? brandColor : null),
-            onPressed: () => _editBudget(context, s),
-          ),
+          if (c.id == PurchasePlan.categoryId)
+            const Tooltip(
+              message: 'O orçamento desta categoria vem da aba Planos: as parcelas que a caixinha não cobre.',
+              child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.flag_outlined, size: 18)),
+            )
+          else
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Editar orçamento',
+              icon: Icon(Icons.edit_note, size: 20, color: hasOverride ? brandColor : null),
+              onPressed: () => _editBudget(context, s),
+            ),
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: 'Adicionar gasto nesta categoria',

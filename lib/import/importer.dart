@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../logic/billing.dart';
 import '../models/models.dart';
 import '../utils/month.dart';
@@ -15,13 +17,23 @@ class ImportCandidate {
   final YearMonth firstCharge;
   bool selected;
 
+  /// Plano de compra que parece ser este lançamento.
+  final PurchasePlan? plan;
+
+  /// Usar o lançamento como a compra do [plan] em vez de criar um gasto novo.
+  bool linkToPlan;
+
   ImportCandidate({
     required this.item,
     required this.key,
     required this.status,
     required this.firstCharge,
     required this.selected,
+    this.plan,
+    this.linkToPlan = false,
   });
+
+  bool get linksPlan => plan != null && linkToPlan;
 
   String get statusLabel => switch (status) {
         ImportStatus.duplicate => 'Já importado',
@@ -49,10 +61,13 @@ List<ImportCandidate> analyzeStatement({
   required YearMonth invoiceMonth,
   required String? cardId,
   required List<Expense> existing,
+  List<PurchasePlan> plans = const [],
+  List<CreditCard> cards = const [],
 }) {
   final existingKeys = existing.map((e) => e.importKey).whereType<String>().toSet();
   final seen = <String, int>{};
   final out = <ImportCandidate>[];
+  final usedPlans = <String>{};
 
   for (final item in statement.items) {
     final firstCharge = item.isInstallment ? invoiceMonth.add(-(item.installment! - 1)) : invoiceMonth;
@@ -73,15 +88,65 @@ List<ImportCandidate> analyzeStatement({
       status = ImportStatus.ready;
     }
 
+    final plan = status == ImportStatus.ready
+        ? matchPlan(
+            item: item,
+            firstCharge: firstCharge,
+            cardId: cardId,
+            plans: plans.where((p) => !usedPlans.contains(p.id)),
+            expenses: existing,
+            cards: cards,
+          )
+        : null;
+    if (plan != null) usedPlans.add(plan.id);
+
     out.add(ImportCandidate(
       item: item,
       key: key,
       status: status,
       firstCharge: firstCharge,
       selected: status == ImportStatus.ready && item.selectedByDefault,
+      plan: plan,
+      linkToPlan: plan != null,
     ));
   }
   return out;
+}
+
+/// Plano de compra que corresponde a um item da fatura, se houver.
+///
+/// - Plano já comprado (e ainda não vinculado a uma fatura): mesmo nº de parcelas, valor da parcela
+///   parecido (2% ou R$ 1) e 1ª cobrança no mesmo mês (±1).
+/// - Plano ainda não comprado: mesmo nº de parcelas, total parecido (5% ou R$ 5) e compra até 60 dias
+///   da data prevista.
+PurchasePlan? matchPlan({
+  required StatementItem item,
+  required YearMonth firstCharge,
+  required String? cardId,
+  required Iterable<PurchasePlan> plans,
+  required List<Expense> expenses,
+  List<CreditCard> cards = const [],
+}) {
+  if (item.kind != ItemKind.purchase || item.amount <= 0) return null;
+  final n = item.installments ?? 1;
+  for (final p in plans) {
+    if (p.bought) {
+      final e = expenses.where((x) => x.id == p.expenseId).firstOrNull;
+      if (e == null || e.importKey != null || e.installments != n) continue;
+      if (cardId != null && e.cardId != null && e.cardId != cardId) continue;
+      if ((e.amount - item.amount).abs() > math.max(1.0, e.amount * 0.02)) continue;
+      final card = cards.where((c) => c.id == e.cardId).firstOrNull;
+      if (firstChargeMonth(e, card).diff(firstCharge).abs() > 1) continue;
+      return p;
+    } else {
+      if (p.installments != n) continue;
+      final price = p.plannedPrice;
+      if ((price - item.amount * n).abs() > math.max(5.0, price * 0.05)) continue;
+      if (item.date.difference(p.date).inDays.abs() > 60) continue;
+      return p;
+    }
+  }
+  return null;
 }
 
 /// Converte os itens selecionados em gastos variáveis "Sem categoria".
@@ -92,25 +157,35 @@ List<Expense> buildExpenses({
   required YearMonth invoiceMonth,
   required String Function() newId,
 }) {
-  final out = <Expense>[];
-  for (final c in candidates) {
-    if (!c.selected || c.status != ImportStatus.ready) continue;
-    final it = c.item;
-    out.add(Expense(
-      id: newId(),
-      description: it.isInstallment ? it.baseDescription : it.description,
-      group: ExpenseGroup.variable,
-      categoryId: Expense.uncategorized,
-      amount: it.amount,
-      date: it.date,
-      cardId: cardId,
-      installments: it.isInstallment ? it.installments! : 1,
-      chargeStart: c.firstCharge,
-      importKey: c.key,
-      notes: 'Importado da fatura $bank de ${invoiceMonth.shortLabel}',
-    ));
-  }
-  return out;
+  return [
+    for (final c in candidates)
+      if (c.selected && c.status == ImportStatus.ready)
+        expenseFromCandidate(c, cardId: cardId, bank: bank, invoiceMonth: invoiceMonth, newId: newId),
+  ];
+}
+
+/// Gasto variável "Sem categoria" correspondente a um item da fatura.
+Expense expenseFromCandidate(
+  ImportCandidate c, {
+  required String? cardId,
+  required String bank,
+  required YearMonth invoiceMonth,
+  required String Function() newId,
+}) {
+  final it = c.item;
+  return Expense(
+    id: newId(),
+    description: it.isInstallment ? it.baseDescription : it.description,
+    group: ExpenseGroup.variable,
+    categoryId: Expense.uncategorized,
+    amount: it.amount,
+    date: it.date,
+    cardId: cardId,
+    installments: it.isInstallment ? it.installments! : 1,
+    chargeStart: c.firstCharge,
+    importKey: c.key,
+    notes: 'Importado da fatura $bank de ${invoiceMonth.shortLabel}',
+  );
 }
 
 /// Sugere o mês da fatura: vencimento do documento, data do nome do arquivo ou próximo vencimento do cartão.

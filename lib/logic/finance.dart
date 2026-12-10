@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/models.dart';
 import '../utils/month.dart';
 import 'billing.dart';
+import 'plans.dart';
 
 /// Taxa mensal equivalente a uma taxa anual composta.
 double monthlyRate(double annualRate) => math.pow(1 + annualRate, 1 / 12).toDouble() - 1;
@@ -65,12 +66,18 @@ class InvestmentPerformance {
   double get gainPct => invested > 0 ? gain / invested : 0;
 }
 
-double contributionsUntil(Investment inv, YearMonth ym) => inv.contributions.entries
-    .where((e) => YearMonth.parse(e.key) <= ym)
-    .fold(0.0, (s, e) => s + e.value);
+double contributionsUntil(Investment inv, YearMonth ym) => _sumUntil(inv.contributions, ym);
+
+double withdrawalsUntil(Investment inv, YearMonth ym) => _sumUntil(inv.withdrawals, ym);
+
+double _sumUntil(Map<String, double> m, YearMonth ym) =>
+    m.entries.where((e) => YearMonth.parse(e.key) <= ym).fold(0.0, (s, e) => s + e.value);
+
+/// Movimento líquido do mês na aplicação: aporte − resgate.
+double netFlow(Investment inv, YearMonth ym) => (inv.contributions[ym.key] ?? 0) - (inv.withdrawals[ym.key] ?? 0);
 
 InvestmentPerformance performanceOf(Investment inv, YearMonth ref) {
-  final invested = inv.initialAmount + contributionsUntil(inv, ref);
+  final invested = inv.initialAmount + contributionsUntil(inv, ref) - withdrawalsUntil(inv, ref);
 
   final statementMonths = inv.balances.keys.map(YearMonth.parse).where((m) => m <= ref).toList()..sort();
 
@@ -79,26 +86,27 @@ InvestmentPerformance performanceOf(Investment inv, YearMonth ref) {
     final r = monthlyRate(inv.expectedAnnualRate);
     var v = inv.initialAmount;
     for (var m = inv.startMonth.add(1); m <= ref; m = m.add(1)) {
-      v = v * (1 + r) + (inv.contributions[m.key] ?? 0);
+      v = v * (1 + r) + netFlow(inv, m);
     }
     // Aporte do mês inicial (se houver) rende desde então.
-    final startContribution = inv.contributions[inv.startMonth.key] ?? 0;
-    v += startContribution * math.pow(1 + r, ref.diff(inv.startMonth)).toDouble();
+    if (ref >= inv.startMonth) {
+      v += netFlow(inv, inv.startMonth) * math.pow(1 + r, ref.diff(inv.startMonth)).toDouble();
+    }
     return InvestmentPerformance(currentValue: v, invested: invested, fromStatement: false);
   }
 
   final last = statementMonths.last;
   var value = inv.balances[last.key]!;
-  // Aportes registrados depois do último extrato somam ao valor.
+  // Aportes e resgates registrados depois do último extrato.
   for (var m = last.add(1); m <= ref; m = m.add(1)) {
-    value += inv.contributions[m.key] ?? 0;
+    value += netFlow(inv, m);
   }
 
   double? y, yPct;
   final prev = last.add(-1);
   final prevBalance = inv.balances[prev.key] ?? (prev == inv.startMonth.add(-1) ? inv.initialAmount : null);
   if (prevBalance != null) {
-    y = inv.balances[last.key]! - prevBalance - (inv.contributions[last.key] ?? 0);
+    y = inv.balances[last.key]! - prevBalance - netFlow(inv, last);
     yPct = prevBalance > 0 ? y / prevBalance : null;
   }
 
@@ -150,6 +158,9 @@ class MonthSummary {
   final double investPlanned;
   final double investActual;
 
+  /// Resgates de investimentos (ex.: caixinha pagando a parcela de uma compra planejada).
+  final double investWithdrawn;
+
   MonthSummary({
     required this.month,
     required this.income,
@@ -159,6 +170,7 @@ class MonthSummary {
     required this.debtActual,
     required this.investPlanned,
     required this.investActual,
+    this.investWithdrawn = 0,
   });
 
   double get expensesBudget => fixed.budget + variable.budget;
@@ -170,16 +182,27 @@ class MonthSummary {
   /// Saída esperada: maior entre orçado e real por categoria + dívidas + aportes planejados.
   double get totalExpected => fixed.expected + variable.expected + debtPlanned + math.max(investPlanned, investActual);
 
-  double get balancePlanned => income - totalPlanned;
-  double get balanceActual => income - totalActual;
-  double get balanceExpected => income - totalExpected;
+  /// Dinheiro que entra no mês: receitas + resgates.
+  double get inflow => income + investWithdrawn;
+
+  double get balancePlanned => inflow - totalPlanned;
+  double get balanceActual => inflow - totalActual;
+  double get balanceExpected => inflow - totalExpected;
 }
 
 class FinanceCalculator {
   final AppData data;
+
+  /// Mês atual (referência para planos e caixinhas).
+  final YearMonth today;
   late final Map<String, CreditCard> _cards = {for (final c in data.cards) c.id: c};
 
-  FinanceCalculator(this.data);
+  /// Cache dos cálculos de cada plano de compra.
+  final Map<String, PlanOutlook> planCache = {};
+
+  FinanceCalculator(this.data, {YearMonth? today}) : today = today ?? YearMonth.now();
+
+  CreditCard? cardById(String? id) => id == null ? null : _cards[id];
 
   CreditCard? cardOf(Expense e) => e.cardId == null ? null : _cards[e.cardId];
 
@@ -198,7 +221,12 @@ class FinanceCalculator {
     final cats = data.categories.where((c) => c.group == g).toList();
     final ids = cats.map((c) => c.id).toSet();
     final lines = [
-      for (final c in cats) CategoryLine(c, c.budgetFor(ym), occ.where((o) => o.expense.categoryId == c.id).toList()),
+      for (final c in cats)
+        CategoryLine(
+          c,
+          c.id == PurchasePlan.categoryId ? planLoad(ym) : c.budgetFor(ym),
+          occ.where((o) => o.expense.categoryId == c.id).toList(),
+        ),
     ];
     final orphans = occ.where((o) => !ids.contains(o.expense.categoryId)).toList();
     return GroupSummary(g, lines, orphans);
@@ -209,11 +237,11 @@ class FinanceCalculator {
   double debtPlanned(YearMonth ym) => data.debts.fold(0.0, (s, d) => s + d.plannedFor(ym));
   double debtActual(YearMonth ym) => data.debts.fold(0.0, (s, d) => s + d.actualFor(ym));
 
-  double investPlanned(YearMonth ym) => data.investments
-      .where((i) => i.startMonth <= ym)
-      .fold(0.0, (s, i) => s + i.plannedMonthlyContribution);
+  double investPlanned(YearMonth ym) => data.investments.fold(0.0, (s, i) => s + i.plannedFor(ym));
 
   double investActual(YearMonth ym) => data.investments.fold(0.0, (s, i) => s + (i.contributions[ym.key] ?? 0));
+
+  double investWithdrawn(YearMonth ym) => data.investments.fold(0.0, (s, i) => s + (i.withdrawals[ym.key] ?? 0));
 
   MonthSummary month(YearMonth ym) => MonthSummary(
         month: ym,
@@ -224,6 +252,7 @@ class FinanceCalculator {
         debtActual: debtActual(ym),
         investPlanned: investPlanned(ym),
         investActual: investActual(ym),
+        investWithdrawn: investWithdrawn(ym),
       );
 
   /// Saldo da conta no início de [ym]: o último saldo informado até [ym] somado ao resultado
@@ -269,7 +298,7 @@ class FinanceCalculator {
       // Mês atual: usa o que já foi lançado/pago se maior que o orçado.
       final contrib = math.max(s.investPlanned, s.investActual);
       final outflow = s.fixed.expected + s.variable.expected + s.debtPlanned + contrib;
-      final net = s.income - outflow;
+      final net = s.inflow - outflow;
       cash += net;
 
       var invTotal = 0.0;
@@ -278,15 +307,15 @@ class FinanceCalculator {
           invTotal += invValues[inv.id]!;
           continue;
         }
-        final c = math.max(inv.plannedMonthlyContribution, inv.contributions[ym.key] ?? 0);
-        final v = invValues[inv.id]! * (1 + monthlyRate(inv.expectedAnnualRate)) + c;
+        final c = math.max(inv.plannedFor(ym), inv.contributions[ym.key] ?? 0);
+        final v = invValues[inv.id]! * (1 + monthlyRate(inv.expectedAnnualRate)) + c - (inv.withdrawals[ym.key] ?? 0);
         invValues[inv.id] = v;
         invTotal += v;
       }
 
       rows.add(ProjectionRow(
         month: ym,
-        income: s.income,
+        income: s.inflow,
         fixed: s.fixed.expected,
         variable: s.variable.expected,
         debts: s.debtPlanned,

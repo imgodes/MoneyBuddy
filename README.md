@@ -94,6 +94,25 @@ Botão **Importar fatura** no topo do app:
 - Informe o **saldo do extrato** no fim do mês para ver o **rendimento real** em R$ e %, inclusive o do último mês.
 - Totais de patrimônio investido, total aportado, rendimento acumulado e meta de aporte do mês.
 
+### Planos de compra
+
+![Planos de compra](docs/screenshots/planos.png)
+
+- Planeje uma compra grande (viagem, notebook, sofá) com valor, data prevista, **à vista ou parcelado** e o cartão.
+- **Caixinha** opcional: um investimento (CDB, Tesouro...) onde você junta o dinheiro antes. O app calcula o
+  **aporte mensal necessário**, já considerando o rendimento, e ele vira a meta de aporte da caixinha.
+- **Quanto pesa no orçamento**: as parcelas entram na categoria *Compras planejadas* nos meses em que a fatura vence.
+  O que estiver guardado na caixinha paga uma parte **proporcional de cada parcela** (resgate), e só o resto pesa.
+- **Marcar como comprado** registra o gasto parcelado e os resgates; dá para desfazer.
+- Ao **importar a fatura**, a parcela da compra é reconhecida e **vinculada ao plano**, sem lançamento duplicado.
+
+![Posso comprar?](docs/screenshots/plano-posso-comprar.png)
+
+- **Posso comprar?** compara as formas de pagar: à vista, juntar na caixinha, parcelar em 3, 6, 10 ou 12 vezes.
+  Mostra quanto sai por mês, por quanto tempo, quanto sai do seu bolso (descontado o rendimento) e o mês mais
+  apertado, avisando quando a compra deixa algum mês no vermelho.
+- **Cronograma** mês a mês: aporte na caixinha, parcela, quanto a caixinha paga e quanto pesa no orçamento.
+
 ### Futuro
 
 ![Futuro](docs/screenshots/futuro.png)
@@ -161,6 +180,7 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/models/` – modelos e serialização JSON
 - `lib/logic/billing.dart` – regra do cartão (mês de cobrança) e parcelas
 - `lib/logic/finance.dart` – resumo mensal, projeção e matemática de investimentos
+- `lib/logic/plans.dart` – planos de compra: caixinha, abatimento das parcelas e comparação de cenários
 - `lib/data/app_state.dart` – estado global e persistência
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
 - `lib/services/self_updater.dart` – download verificado e instalação automática por sistema

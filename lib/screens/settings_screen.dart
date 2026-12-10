@@ -112,7 +112,7 @@ class _CategoryFormState extends State<CategoryForm> {
     return FormScaffold(
       title: c == null ? 'Nova categoria' : 'Editar categoria',
       formKey: _key,
-      onDelete: c == null
+      onDelete: c == null || (c.id == PurchasePlan.categoryId && s.data.plans.isNotEmpty)
           ? null
           : () async {
               final nav = Navigator.of(context);

@@ -417,3 +417,30 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
+
+/// Campo de data que abre o calendário.
+class DateField extends StatelessWidget {
+  final String label;
+  final DateTime date;
+  final ValueChanged<DateTime> onChanged;
+  const DateField({super.key, required this.label, required this.date, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () async {
+        final d = await showDatePicker(
+          context: context,
+          initialDate: date,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(2100),
+        );
+        if (d != null) onChanged(d);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.calendar_today, size: 18)),
+        child: Text(dateBr(date)),
+      ),
+    );
+  }
+}

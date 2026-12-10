@@ -171,6 +171,45 @@ AppData demoData() {
         contributions: {for (var i = -3; i <= 0; i++) k(i): 200},
         balances: {k(-3): 3229.4, k(-2): 3461.9, k(-1): 3697.6},
       ),
+      // Caixinhas dos planos de compra.
+      Investment(
+        id: 'cx-viagem',
+        name: 'Caixinha Viagem',
+        type: 'Renda fixa (CDB/LCI/LCA)',
+        expectedAnnualRate: 0.14,
+        initialAmount: 1500,
+        startMonth: cur.add(-2),
+        contributions: {k(-2): 450, k(-1): 450},
+      ),
+      Investment(
+        id: 'cx-sofa',
+        name: 'Caixinha Sofá',
+        type: 'Renda fixa (CDB/LCI/LCA)',
+        expectedAnnualRate: 0.14,
+        initialAmount: 1200,
+        startMonth: cur.add(-4),
+      ),
+    ],
+    plans: [
+      PurchasePlan(
+        id: 'plano-viagem',
+        name: 'Viagem de férias',
+        amount: 6000,
+        date: d(7, 15),
+        installments: 6,
+        cardId: 'nu',
+        savingsId: 'cx-viagem',
+      ),
+      PurchasePlan(id: 'plano-notebook', name: 'Notebook novo', amount: 4800, cashDiscount: 0.05, date: d(4, 10)),
+      PurchasePlan(
+        id: 'plano-sofa',
+        name: 'Sofá da sala',
+        amount: 2400,
+        date: d(-1, 8),
+        installments: 4,
+        cardId: 'inter',
+        savingsId: 'cx-sofa',
+      ),
     ],
     settings: Settings(currentCash: 4200, birthYear: 1995),
     openingBalances: {k(0): 1250},
@@ -259,6 +298,12 @@ void main() {
     SharedPreferences.setMockInitialValues({'money_buddy_data_v1': jsonEncode(demoData().toJson())});
     final state = AppState();
     await state.load();
+    // Ajusta o aporte das caixinhas e registra a compra do sofá (metade paga pela caixinha).
+    for (final p in [...state.data.plans]) {
+      state.upsertPlan(p);
+    }
+    final sofa = state.data.plans.singleWhere((p) => p.id == 'plano-sofa');
+    state.buyPlan(sofa, date: d(-1, 8), total: 2400, installments: 4, cardId: 'inter', savingsUsed: 1200);
     await tester.pumpWidget(RepaintBoundary(
       key: _boundary,
       child: MultiProvider(
@@ -291,6 +336,13 @@ void main() {
 
     await _go(tester, 'Investimentos');
     await _shot(tester, 'investimentos');
+
+    await _go(tester, 'Planos');
+    await _shot(tester, 'planos');
+    await tester.tap(find.text('Viagem de férias'));
+    await _shot(tester, 'plano-posso-comprar');
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
 
     await _go(tester, 'Futuro');
     await _shot(tester, 'futuro');

@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../logic/billing.dart';
 import '../logic/finance.dart';
+import '../logic/plans.dart';
 import '../models/models.dart';
 import '../utils/month.dart';
 
@@ -44,6 +47,7 @@ class AppState extends ChangeNotifier {
     } else {
       data = _seed();
     }
+    if (data.plans.isNotEmpty) _ensurePlanCategory();
     loaded = true;
     _changed(save: raw == null);
   }
@@ -117,6 +121,7 @@ class AppState extends ChangeNotifier {
 
   void upsertCategory(Category c) => _upsert(data.categories, c, (e) => e.id);
   void deleteCategory(String id) {
+    if (id == PurchasePlan.categoryId && data.plans.isNotEmpty) return;
     data.categories.removeWhere((e) => e.id == id);
     _changed();
   }
@@ -225,6 +230,9 @@ class AppState extends ChangeNotifier {
   void upsertInvestment(Investment i) => _upsert(data.investments, i, (e) => e.id);
   void deleteInvestment(String id) {
     data.investments.removeWhere((e) => e.id == id);
+    for (final p in data.plans) {
+      if (p.savingsId == id) p.savingsId = null;
+    }
     _changed();
   }
 
@@ -245,6 +253,180 @@ class AppState extends ChangeNotifier {
     }
     _changed();
   }
+
+  // ---------- Planos de compra ----------
+  void _ensurePlanCategory() {
+    if (data.categories.any((c) => c.id == PurchasePlan.categoryId)) return;
+    data.categories.add(Category(
+      id: PurchasePlan.categoryId,
+      name: PurchasePlan.categoryName,
+      group: ExpenseGroup.variable,
+      color: 0xFF00897B,
+    ));
+  }
+
+  /// Salva um plano (e a caixinha nova, se houver). Enquanto não comprado, o aporte planejado
+  /// da caixinha passa a ser o necessário para juntar o preço até a data da compra.
+  void upsertPlan(PurchasePlan p, {Investment? newSavings}) {
+    if (newSavings != null) data.investments.add(newSavings);
+    final idx = data.plans.indexWhere((e) => e.id == p.id);
+    if (idx >= 0) {
+      data.plans[idx] = p;
+    } else {
+      data.plans.add(p);
+    }
+    _ensurePlanCategory();
+    if (!p.bought) _syncSavings(p);
+    _changed();
+  }
+
+  void _syncSavings(PurchasePlan p) {
+    final calc = FinanceCalculator(data);
+    final inv = calc.savingsOf(p);
+    if (inv == null) return;
+    inv.plannedMonthlyContribution = _round2(calc.requiredSaving(inv, p.plannedPrice, p.purchaseMonth));
+    inv.plannedUntil = p.purchaseMonth.add(-1);
+  }
+
+  /// Exclui o plano. A caixinha vira um investimento comum; o lançamento da compra (se houver) continua.
+  void deletePlan(String id) {
+    data.plans.removeWhere((p) => p.id == id);
+    _changed();
+  }
+
+  /// Registra a compra: cria o gasto parcelado em "Compras planejadas" e, se a caixinha
+  /// paga parte dela, lança resgates proporcionais em cada parcela.
+  void buyPlan(
+    PurchasePlan p, {
+    required DateTime date,
+    required double total,
+    required int installments,
+    String? cardId,
+    double savingsUsed = 0,
+    YearMonth? chargeStart,
+    String? importKey,
+    double? parcelAmount,
+  }) {
+    final n = math.max(1, installments);
+    final e = Expense(
+      id: newId(),
+      description: p.name,
+      group: ExpenseGroup.variable,
+      categoryId: PurchasePlan.categoryId,
+      amount: parcelAmount ?? _round2(total / n),
+      date: date,
+      cardId: cardId,
+      installments: n,
+      chargeStart: chargeStart,
+      importKey: importKey,
+      notes: 'Compra planejada',
+    );
+    data.expenses.add(e);
+    p
+      ..expenseId = e.id
+      ..paidTotal = total
+      ..date = date
+      ..installments = n
+      ..cardId = cardId
+      ..savingsUsed = math.max(0, math.min(savingsUsed, total));
+    if (!data.plans.contains(p)) data.plans.add(p);
+    _ensurePlanCategory();
+    final inv = FinanceCalculator(data).savingsOf(p);
+    // A caixinha para de receber aportes planejados a partir do mês da compra.
+    if (inv != null) inv.plannedUntil = YearMonth.fromDate(date).add(-1);
+    _applyWithdrawals(p, e);
+    _changed();
+  }
+
+  /// Desfaz a compra: apaga o lançamento e os resgates, e o plano volta a "Planejando".
+  void undoPurchase(PurchasePlan p) {
+    _removeWithdrawals(p);
+    data.expenses.removeWhere((e) => e.id == p.expenseId);
+    p
+      ..expenseId = null
+      ..paidTotal = null
+      ..savingsUsed = 0;
+    _syncSavings(p);
+    _changed();
+  }
+
+  /// Usa um lançamento vindo da fatura como a compra do plano, sem duplicar.
+  /// Plano já comprado: o lançamento do plano assume os dados da fatura.
+  /// Plano ainda não comprado: é marcado como comprado com esses dados.
+  void linkPlanToImport(PurchasePlan p, Expense imported) {
+    final total = imported.amount * imported.installments;
+    final calc = FinanceCalculator(data);
+    final current = p.expenseId == null ? null : data.expenses.where((e) => e.id == p.expenseId).firstOrNull;
+    if (current == null) {
+      final inv = calc.savingsOf(p);
+      final available = inv == null ? 0.0 : performanceOf(inv, calc.today).currentValue;
+      buyPlan(
+        p,
+        date: imported.date,
+        total: total,
+        installments: imported.installments,
+        cardId: imported.cardId,
+        savingsUsed: p.bought ? p.savingsUsed : math.min(available, total),
+        chargeStart: imported.chargeStart,
+        importKey: imported.importKey,
+        parcelAmount: imported.amount,
+      );
+      return;
+    }
+    _removeWithdrawals(p);
+    current
+      ..amount = imported.amount
+      ..installments = imported.installments
+      ..date = imported.date
+      ..cardId = imported.cardId
+      ..chargeStart = imported.chargeStart
+      ..importKey = imported.importKey
+      ..notes = 'Compra planejada · ${imported.notes}';
+    p
+      ..paidTotal = total
+      ..date = imported.date
+      ..installments = imported.installments
+      ..cardId = imported.cardId
+      ..savingsUsed = math.min(p.savingsUsed, total);
+    _applyWithdrawals(p, current);
+    _changed();
+  }
+
+  void _applyWithdrawals(PurchasePlan p, Expense e) {
+    p.withdrawals = {};
+    final calc = FinanceCalculator(data);
+    final inv = calc.savingsOf(p);
+    final total = e.amount * e.installments;
+    if (inv == null || p.savingsUsed <= 0 || total <= 0) return;
+    final ratio = math.min(1.0, p.savingsUsed / total);
+    final card = calc.cardOf(e);
+    final last = lastChargeMonth(e, card)!;
+    for (var m = firstChargeMonth(e, card); m <= last; m = m.add(1)) {
+      final o = occurrenceIn(e, m, card);
+      if (o == null) continue;
+      final w = _round2(o.amount * ratio);
+      if (w <= 0) continue;
+      p.withdrawals[m.key] = w;
+      inv.withdrawals[m.key] = _round2((inv.withdrawals[m.key] ?? 0) + w);
+    }
+  }
+
+  void _removeWithdrawals(PurchasePlan p) {
+    final inv = FinanceCalculator(data).savingsOf(p);
+    if (inv != null) {
+      for (final w in p.withdrawals.entries) {
+        final left = _round2((inv.withdrawals[w.key] ?? 0) - w.value);
+        if (left.abs() < 0.005) {
+          inv.withdrawals.remove(w.key);
+        } else {
+          inv.withdrawals[w.key] = left;
+        }
+      }
+    }
+    p.withdrawals = {};
+  }
+
+  static double _round2(double v) => (v * 100).roundToDouble() / 100;
 
   /// Informa (ou, com null, remove) o saldo da conta no início de [ym].
   void setOpeningBalance(YearMonth ym, double? value) {

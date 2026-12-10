@@ -67,6 +67,8 @@ class _ImportScreenState extends State<ImportScreen> {
       invoiceMonth: _invoiceMonth,
       cardId: _cardId,
       existing: _s.data.expenses,
+      plans: _s.data.plans,
+      cards: _s.data.cards,
     );
   }
 
@@ -93,16 +95,23 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 
   void _import() {
+    final linked = _candidates.where((c) => c.selected && c.status == ImportStatus.ready && c.linksPlan).toList();
     final expenses = buildExpenses(
-      candidates: _candidates,
+      candidates: _candidates.where((c) => !c.linksPlan).toList(),
       cardId: _cardId,
       bank: _statement!.bank,
       invoiceMonth: _invoiceMonth,
       newId: newId,
     );
     _s.addExpenses(expenses);
+    for (final c in linked) {
+      _s.linkPlanToImport(
+        c.plan!,
+        expenseFromCandidate(c, cardId: _cardId, bank: _statement!.bank, invoiceMonth: _invoiceMonth, newId: newId),
+      );
+    }
     _s.setMonth(_invoiceMonth);
-    Navigator.pop(context, expenses.length);
+    Navigator.pop(context, expenses.length + linked.length);
   }
 
   @override
@@ -224,6 +233,8 @@ class _ImportScreenState extends State<ImportScreen> {
               child: Text(
                 [
                   '${selected.length} de ${_candidates.length} lançamentos selecionados: ${brl(selectedSum)}.',
+                  if (selected.any((c) => c.linksPlan))
+                    '${selected.where((c) => c.linksPlan).length} vinculado(s) a planos de compra — não viram gasto novo.',
                   if (st.total != null) matchesTotal ? 'Bate com o total da fatura (${brl(st.total!)}) ✓' : 'Total da fatura: ${brl(st.total!)}.',
                   if (dupes > 0) '$dupes já importado(s) antes — não serão duplicados.',
                   'Parcelados entram com as parcelas restantes nos próximos meses.',
@@ -312,11 +323,27 @@ class _CandidateTile extends StatelessWidget {
         it.isInstallment ? it.baseDescription : it.description,
         style: TextStyle(color: enabled ? null : muted),
       ),
-      subtitle: Text([
-        dateBr(it.date),
-        if (it.isInstallment) 'parcela ${it.installment}/${it.installments} (total ${brl(it.amount * it.installments!)})',
-        if (it.cardSuffix != null) 'final ${it.cardSuffix}',
-      ].join(' · ')),
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text([
+          dateBr(it.date),
+          if (it.isInstallment) 'parcela ${it.installment}/${it.installments} (total ${brl(it.amount * it.installments!)})',
+          if (it.cardSuffix != null) 'final ${it.cardSuffix}',
+        ].join(' · ')),
+        if (c.plan != null && enabled)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: FilterChip(
+              visualDensity: VisualDensity.compact,
+              avatar: const Icon(Icons.flag_outlined, size: 16),
+              label: Text('Vincular a ${c.plan!.name}'),
+              selected: c.linkToPlan,
+              onSelected: (v) {
+                c.linkToPlan = v;
+                onChanged();
+              },
+            ),
+          ),
+      ]),
       secondary: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
         Text(brl(it.amount),
             style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: it.amount < 0 ? incomeColor : (enabled ? null : muted))),

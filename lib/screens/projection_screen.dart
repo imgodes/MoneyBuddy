@@ -165,6 +165,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
                     '• Receitas recorrentes cadastradas.\n'
                     '• Para cada categoria de gasto: o MAIOR entre o orçado e o já lançado (parcelas futuras e fixos recorrentes).\n'
                     '• Parcelas de dívidas até a última.\n'
+                    '• Compras planejadas: a parte das parcelas que a caixinha não cobre (os resgates entram como receita).\n'
                     '• Aportes: meta mensal de cada investimento, rendendo a taxa esperada.\n'
                     '• Caixa parte do saldo em conta de hoje.',
                     style: t.bodySmall,

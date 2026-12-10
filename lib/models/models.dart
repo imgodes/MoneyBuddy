@@ -373,6 +373,12 @@ class Investment {
   /// Saldo informado (extrato) ao fim de cada mês.
   Map<String, double> balances;
 
+  /// Resgates por mês (dinheiro que sai da aplicação e volta para a conta).
+  Map<String, double> withdrawals;
+
+  /// Último mês com aporte planejado (null = sem fim). Usado pelas caixinhas de planos de compra.
+  YearMonth? plannedUntil;
+
   Investment({
     required this.id,
     required this.name,
@@ -383,8 +389,15 @@ class Investment {
     required this.startMonth,
     Map<String, double>? contributions,
     Map<String, double>? balances,
+    Map<String, double>? withdrawals,
+    this.plannedUntil,
   })  : contributions = contributions ?? {},
-        balances = balances ?? {};
+        balances = balances ?? {},
+        withdrawals = withdrawals ?? {};
+
+  /// Aporte planejado em [ym].
+  double plannedFor(YearMonth ym) =>
+      ym >= startMonth && (plannedUntil == null || ym <= plannedUntil!) ? plannedMonthlyContribution : 0;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -396,6 +409,8 @@ class Investment {
         'startMonth': startMonth.key,
         'contributions': contributions,
         'balances': balances,
+        if (withdrawals.isNotEmpty) 'withdrawals': withdrawals,
+        if (plannedUntil != null) 'plannedUntil': plannedUntil!.key,
       };
 
   factory Investment.fromJson(Map<String, dynamic> j) => Investment(
@@ -408,6 +423,109 @@ class Investment {
         startMonth: YearMonth.parse(j['startMonth']),
         contributions: _doubleMap(j['contributions']),
         balances: _doubleMap(j['balances']),
+        withdrawals: _doubleMap(j['withdrawals']),
+        plannedUntil: j['plannedUntil'] == null ? null : YearMonth.parse(j['plannedUntil']),
+      );
+}
+
+/// Compra planejada (viagem, notebook...), paga à vista ou parcelada,
+/// com uma caixinha (investimento) opcional para juntar o dinheiro antes.
+class PurchasePlan {
+  /// Categoria de gasto onde as compras planejadas entram. O orçamento dela vem dos planos.
+  static const categoryId = 'compras-planejadas';
+  static const categoryName = 'Compras planejadas';
+
+  final String id;
+  String name;
+
+  /// Preço cheio (o valor parcelado).
+  double amount;
+
+  /// Desconto para pagar à vista (0.05 = 5%).
+  double cashDiscount;
+
+  /// Data prevista da compra (ou a data real, depois de comprado).
+  DateTime date;
+
+  /// 1 = à vista.
+  int installments;
+  String? cardId;
+
+  /// Investimento usado como caixinha para juntar o dinheiro.
+  String? savingsId;
+  String notes;
+
+  // ---- Depois da compra ----
+  /// Lançamento de gasto criado na compra (null = ainda não comprado).
+  String? expenseId;
+
+  /// Valor pago de fato.
+  double? paidTotal;
+
+  /// Quanto da caixinha paga a compra (abatido proporcionalmente em cada parcela).
+  double savingsUsed;
+
+  /// Resgates lançados na caixinha por esta compra, por mês.
+  Map<String, double> withdrawals;
+
+  PurchasePlan({
+    required this.id,
+    required this.name,
+    required this.amount,
+    this.cashDiscount = 0,
+    required this.date,
+    this.installments = 1,
+    this.cardId,
+    this.savingsId,
+    this.notes = '',
+    this.expenseId,
+    this.paidTotal,
+    this.savingsUsed = 0,
+    Map<String, double>? withdrawals,
+  }) : withdrawals = withdrawals ?? {};
+
+  bool get bought => expenseId != null;
+  bool get isCash => installments <= 1;
+
+  /// Preço para a forma de pagamento escolhida (à vista com desconto).
+  double get plannedPrice => priceFor(installments);
+  double priceFor(int n) => n <= 1 ? amount * (1 - cashDiscount) : amount;
+
+  /// Preço efetivo: o pago (se comprado) ou o planejado.
+  double get price => paidTotal ?? plannedPrice;
+
+  YearMonth get purchaseMonth => YearMonth.fromDate(date);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'amount': amount,
+        'cashDiscount': cashDiscount,
+        'date': date.toIso8601String(),
+        'installments': installments,
+        'cardId': cardId,
+        'savingsId': savingsId,
+        'notes': notes,
+        'expenseId': expenseId,
+        'paidTotal': paidTotal,
+        'savingsUsed': savingsUsed,
+        'withdrawals': withdrawals,
+      };
+
+  factory PurchasePlan.fromJson(Map<String, dynamic> j) => PurchasePlan(
+        id: j['id'],
+        name: j['name'],
+        amount: (j['amount'] as num).toDouble(),
+        cashDiscount: (j['cashDiscount'] as num?)?.toDouble() ?? 0,
+        date: DateTime.parse(j['date']),
+        installments: j['installments'] ?? 1,
+        cardId: j['cardId'],
+        savingsId: j['savingsId'],
+        notes: j['notes'] ?? '',
+        expenseId: j['expenseId'],
+        paidTotal: (j['paidTotal'] as num?)?.toDouble(),
+        savingsUsed: (j['savingsUsed'] as num?)?.toDouble() ?? 0,
+        withdrawals: _doubleMap(j['withdrawals']),
       );
 }
 
@@ -439,6 +557,7 @@ class AppData {
   List<Expense> expenses;
   List<Debt> debts;
   List<Investment> investments;
+  List<PurchasePlan> plans;
   Settings settings;
 
   /// Saldo da conta corrente no início do mês ("2026-12" → valor), informado pelo usuário.
@@ -452,6 +571,7 @@ class AppData {
     List<Expense>? expenses,
     List<Debt>? debts,
     List<Investment>? investments,
+    List<PurchasePlan>? plans,
     Settings? settings,
     Map<String, double>? openingBalances,
   })  : openingBalances = openingBalances ?? {},
@@ -461,6 +581,7 @@ class AppData {
         expenses = expenses ?? [],
         debts = debts ?? [],
         investments = investments ?? [],
+        plans = plans ?? [],
         settings = settings ?? Settings();
 
   static const schemaVersion = 1;
@@ -473,6 +594,7 @@ class AppData {
         'expenses': expenses.map((e) => e.toJson()).toList(),
         'debts': debts.map((e) => e.toJson()).toList(),
         'investments': investments.map((e) => e.toJson()).toList(),
+        'plans': plans.map((e) => e.toJson()).toList(),
         'settings': settings.toJson(),
         'openingBalances': openingBalances,
       };
@@ -487,6 +609,7 @@ class AppData {
       expenses: list('expenses', Expense.fromJson),
       debts: list('debts', Debt.fromJson),
       investments: list('investments', Investment.fromJson),
+      plans: list('plans', PurchasePlan.fromJson),
       settings: Settings.fromJson(j['settings'] == null ? null : Map<String, dynamic>.from(j['settings'])),
       openingBalances: {
         for (final e in ((j['openingBalances'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toDouble(),

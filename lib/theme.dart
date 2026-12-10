@@ -5,6 +5,7 @@ const incomeColor = Color(0xFF2E9E6A);
 const expenseColor = Color(0xFFD9534F);
 const debtColor = Color(0xFFE08A3C);
 const investColor = Color(0xFF4A78C2);
+const planColor = Color(0xFF00897B);
 
 ThemeData buildTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: brandColor, brightness: b);

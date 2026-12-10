@@ -39,10 +39,45 @@ void main() {
     expect(state.data.openingBalances[state.selectedMonth.key], -3.6);
     expect(find.text('Informado por você'), findsOneWidget);
 
-    for (final tab in ['Vencimentos', 'Lançamentos', 'Dívidas', 'Investimentos', 'Futuro', 'Resumo']) {
+    for (final tab in ['Vencimentos', 'Lançamentos', 'Dívidas', 'Investimentos', 'Planos', 'Futuro', 'Resumo']) {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();
     }
+
+    // Plano de compra com caixinha nova, criado pela tela.
+    await tester.tap(find.text('Planos').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Criar plano'));
+    await tester.pumpAndSettle();
+    expect(find.text('Novo plano de compra'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'O que você quer comprar?'), 'Viagem');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Valor'), '3000');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Aporte necessário'), findsOneWidget);
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(state.data.plans.single.name, 'Viagem');
+    expect(state.data.plans.single.installments, 4);
+    expect(state.data.investments.single.name, 'Caixinha Viagem');
+    expect(state.data.investments.single.plannedMonthlyContribution, greaterThan(0));
+    expect(find.text('Caixinha Viagem'), findsOneWidget);
+
+    await tester.tap(find.text('Posso comprar?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cronograma'), findsOneWidget);
+    expect(find.text('4× sem caixinha'), findsOneWidget);
+    await tester.tap(find.text('Marcar como comprado'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(state.data.plans.single.bought, isTrue);
+    expect(find.text('Desfazer compra'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6)); // aviso "Compra registrada" some
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Cronograma'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Resumo').first);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Lançamentos').first);
     await tester.pumpAndSettle();

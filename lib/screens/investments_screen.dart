@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../logic/finance.dart';
+import '../logic/plans.dart';
 import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -102,13 +103,17 @@ class _InvestmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final contrib = inv.contributions[ym.key] ?? 0;
+    final withdrawn = inv.withdrawals[ym.key] ?? 0;
+    final plan = context.read<AppState>().calc.planOfSavings(inv);
     return ListTile(
       leading: const CircleAvatar(backgroundColor: Color(0x224A78C2), child: Icon(Icons.trending_up, color: investColor)),
       title: Text(inv.name, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text([
+        if (plan != null) 'caixinha: ${plan.name}',
         inv.type,
         'esperado ${pct(inv.expectedAnnualRate)} a.a.',
         if (contrib > 0) 'aporte ${ym.shortLabel}: ${brl(contrib)}',
+        if (withdrawn > 0) 'resgate ${ym.shortLabel}: ${brl(withdrawn)}',
         perf.fromStatement ? 'saldo de ${perf.lastStatementMonth!.shortLabel}' : 'valor estimado',
       ].join(' · ')),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -232,6 +237,7 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
                     columns: const [
                       DataColumn(label: Text('Mês')),
                       DataColumn(label: Text('Aporte'), numeric: true),
+                      DataColumn(label: Text('Resgate'), numeric: true),
                       DataColumn(label: Text('Saldo informado'), numeric: true),
                       DataColumn(label: Text('Rendimento'), numeric: true),
                       DataColumn(label: Text('%'), numeric: true),
@@ -251,11 +257,12 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
 
   DataRow _historyRow(BuildContext context, AppState s, Investment inv, YearMonth m) {
     final c = inv.contributions[m.key];
+    final w = inv.withdrawals[m.key];
     final b = inv.balances[m.key];
     final prevB = inv.balances[m.add(-1).key] ?? (m == inv.startMonth ? inv.initialAmount : null);
     double? y, yp;
     if (b != null && prevB != null) {
-      y = b - prevB - (c ?? 0);
+      y = b - prevB - (c ?? 0) + (w ?? 0);
       yp = prevB > 0 ? y / prevB : null;
     }
     return DataRow(cells: [
@@ -264,6 +271,7 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
         final v = await askMoney(context, 'Aporte em ${m.label}', initial: c);
         if (v != null) s.setContribution(inv, m, v);
       }),
+      DataCell(Text(w == null ? '—' : brl(w))),
       DataCell(Text(b == null ? '—' : brl(b)), showEditIcon: true, onTap: () async {
         final v = await askMoney(context, 'Saldo no fim de ${m.label}', initial: b);
         if (v != null) s.setBalance(inv, m, v);
@@ -320,6 +328,8 @@ class _InvestmentFormState extends State<InvestmentForm> {
           startMonth: _start,
           contributions: old?.contributions,
           balances: old?.balances,
+          withdrawals: old?.withdrawals,
+          plannedUntil: old?.plannedUntil,
         ));
         Navigator.pop(context);
       },
@@ -351,7 +361,12 @@ class _InvestmentFormState extends State<InvestmentForm> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           validator: (v) => parseMoney(v ?? '') == null ? 'Informe a taxa' : null,
         ),
-        MoneyField(controller: _monthly, label: 'Meta de aporte mensal', required: false),
+        MoneyField(
+          controller: _monthly,
+          label: 'Meta de aporte mensal',
+          required: false,
+          helper: widget.investment?.plannedUntil == null ? null : 'Até ${widget.investment!.plannedUntil!.label}',
+        ),
       ],
     );
   }

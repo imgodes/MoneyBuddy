@@ -11,6 +11,7 @@ import 'debts_screen.dart';
 import 'entries_screen.dart';
 import 'import_screen.dart';
 import 'investments_screen.dart';
+import 'plans_screen.dart';
 import 'projection_screen.dart';
 import 'settings_screen.dart';
 
@@ -38,6 +39,7 @@ class _HomeShellState extends State<HomeShell> {
     const _Dest('Lançamentos', Icons.swap_vert, Icons.swap_vert_circle, EntriesScreen()),
     const _Dest('Dívidas', Icons.credit_score_outlined, Icons.credit_score, DebtsScreen()),
     const _Dest('Investimentos', Icons.trending_up_outlined, Icons.trending_up, InvestmentsScreen()),
+    const _Dest('Planos', Icons.flag_outlined, Icons.flag, PlansScreen()),
     const _Dest('Futuro', Icons.auto_graph_outlined, Icons.auto_graph, ProjectionScreen(), showMonth: false),
   ];
 
