@@ -288,7 +288,7 @@ extension PlanMath on FinanceCalculator {
                     expectedAnnualRate: i.expectedAnnualRate,
                     initialAmount: i.initialAmount,
                     startMonth: i.startMonth,
-                    contributions: i.contributions,
+                    deposits: i.deposits,
                     balances: i.balances,
                     withdrawals: i.withdrawals,
                   )

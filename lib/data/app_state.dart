@@ -236,12 +236,18 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  void setContribution(Investment i, YearMonth ym, double? value) {
-    if (value == null || value == 0) {
-      i.contributions.remove(ym.key);
-    } else {
-      i.contributions[ym.key] = value;
-    }
+  void addContribution(Investment i, DateTime date, double amount) {
+    i.addDeposit(Contribution(id: newId(), date: date, amount: amount));
+    _changed();
+  }
+
+  void updateContribution(Investment i, String id, {DateTime? date, double? amount}) {
+    i.updateDeposit(id, date: date, amount: amount);
+    _changed();
+  }
+
+  void removeContribution(Investment i, String id) {
+    i.removeDeposit(id);
     _changed();
   }
 

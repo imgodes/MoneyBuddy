@@ -351,6 +351,22 @@ const investmentTypes = [
   'Outros',
 ];
 
+/// Um aporte feito em um investimento.
+class Contribution {
+  final String id;
+  DateTime date;
+  double amount;
+
+  Contribution({required this.id, required this.date, required this.amount});
+
+  YearMonth get month => YearMonth.fromDate(date);
+
+  Map<String, dynamic> toJson() => {'id': id, 'date': date.toIso8601String(), 'amount': amount};
+
+  factory Contribution.fromJson(Map<String, dynamic> j) =>
+      Contribution(id: j['id'], date: DateTime.parse(j['date']), amount: (j['amount'] as num).toDouble());
+}
+
 /// Investimento com aportes e saldos informados mês a mês.
 class Investment {
   final String id;
@@ -367,8 +383,11 @@ class Investment {
   double initialAmount;
   YearMonth startMonth;
 
-  /// Aportes reais por mês.
-  Map<String, double> contributions;
+  /// Aportes feitos (vários por mês, cada um com a data).
+  final List<Contribution> _deposits;
+
+  /// Total aportado por mês ("2026-12" → valor), calculado a partir dos aportes.
+  Map<String, double>? _totals;
 
   /// Saldo informado (extrato) ao fim de cada mês.
   Map<String, double> balances;
@@ -387,13 +406,50 @@ class Investment {
     this.plannedMonthlyContribution = 0,
     this.initialAmount = 0,
     required this.startMonth,
+    List<Contribution>? deposits,
     Map<String, double>? contributions,
     Map<String, double>? balances,
     Map<String, double>? withdrawals,
     this.plannedUntil,
-  })  : contributions = contributions ?? {},
+  })  : _deposits = [
+          ...?deposits,
+          // Formato antigo: um total por mês, sem data → vira um aporte no dia 1.
+          for (final e in (contributions ?? const <String, double>{}).entries)
+            if (e.value != 0) Contribution(id: 'm-${e.key}', date: YearMonth.parse(e.key).firstDay, amount: e.value),
+        ],
         balances = balances ?? {},
         withdrawals = withdrawals ?? {};
+
+  /// Aportes em ordem de data.
+  List<Contribution> get deposits => List.unmodifiable([..._deposits]..sort((a, b) => a.date.compareTo(b.date)));
+
+  List<Contribution> depositsIn(YearMonth ym) => deposits.where((d) => d.month == ym).toList();
+
+  /// Total aportado por mês. Não altere este mapa: use [addDeposit], [removeDeposit] ou [setMonthTotal].
+  Map<String, double> get contributions => _totals ??= () {
+        final m = <String, double>{};
+        for (final d in _deposits) {
+          m[d.month.key] = (m[d.month.key] ?? 0) + d.amount;
+        }
+        return Map<String, double>.unmodifiable(m);
+      }();
+
+  void addDeposit(Contribution c) {
+    _deposits.add(c);
+    _totals = null;
+  }
+
+  void removeDeposit(String id) {
+    _deposits.removeWhere((d) => d.id == id);
+    _totals = null;
+  }
+
+  void updateDeposit(String id, {DateTime? date, double? amount}) {
+    final d = _deposits.firstWhere((d) => d.id == id);
+    if (date != null) d.date = date;
+    if (amount != null) d.amount = amount;
+    _totals = null;
+  }
 
   /// Aporte planejado em [ym].
   double plannedFor(YearMonth ym) =>
@@ -407,6 +463,8 @@ class Investment {
         'plannedMonthlyContribution': plannedMonthlyContribution,
         'initialAmount': initialAmount,
         'startMonth': startMonth.key,
+        'deposits': deposits.map((d) => d.toJson()).toList(),
+        // Totais por mês: mantidos para versões antigas do app conseguirem ler o backup.
         'contributions': contributions,
         'balances': balances,
         if (withdrawals.isNotEmpty) 'withdrawals': withdrawals,
@@ -421,7 +479,10 @@ class Investment {
         plannedMonthlyContribution: (j['plannedMonthlyContribution'] as num?)?.toDouble() ?? 0,
         initialAmount: (j['initialAmount'] as num?)?.toDouble() ?? 0,
         startMonth: YearMonth.parse(j['startMonth']),
-        contributions: _doubleMap(j['contributions']),
+        deposits: j['deposits'] == null
+            ? null
+            : [for (final d in j['deposits'] as List) Contribution.fromJson(Map<String, dynamic>.from(d))],
+        contributions: j['deposits'] == null ? _doubleMap(j['contributions']) : null,
         balances: _doubleMap(j['balances']),
         withdrawals: _doubleMap(j['withdrawals']),
         plannedUntil: j['plannedUntil'] == null ? null : YearMonth.parse(j['plannedUntil']),

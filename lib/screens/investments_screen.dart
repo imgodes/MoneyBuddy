@@ -193,12 +193,9 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
               const SizedBox(height: 12),
               Wrap(spacing: 12, runSpacing: 8, children: [
                 FilledButton.icon(
-                  onPressed: () async {
-                    final v = await askMoney(context, 'Aporte em ${ym.label}', initial: inv.contributions[ym.key] ?? inv.plannedMonthlyContribution);
-                    if (v != null) s.setContribution(inv, ym, v);
-                  },
+                  onPressed: () => editDeposit(context, inv, ym),
                   icon: const Icon(Icons.add),
-                  label: Text('Registrar aporte de ${ym.shortLabel}'),
+                  label: const Text('Registrar aporte'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () async {
@@ -210,6 +207,12 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
                   label: Text('Atualizar saldo de ${ym.shortLabel}'),
                 ),
               ]),
+              const SizedBox(height: 16),
+              SectionCard(
+                title: 'Aportes de ${ym.label}',
+                trailing: Text(brl(inv.contributions[ym.key] ?? 0), style: const TextStyle(fontWeight: FontWeight.w600)),
+                child: _MonthDeposits(investmentId: inv.id, month: ym),
+              ),
               const SizedBox(height: 16),
               SectionCard(
                 title: 'Quanto vou ter em ${_years.round()} anos?',
@@ -267,10 +270,11 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
     }
     return DataRow(cells: [
       DataCell(Text(m.shortLabel)),
-      DataCell(Text(c == null ? '—' : brl(c)), showEditIcon: true, onTap: () async {
-        final v = await askMoney(context, 'Aporte em ${m.label}', initial: c);
-        if (v != null) s.setContribution(inv, m, v);
-      }),
+      DataCell(
+        Text(c == null ? '—' : '${brl(c)}${inv.depositsIn(m).length > 1 ? ' (${inv.depositsIn(m).length})' : ''}'),
+        showEditIcon: true,
+        onTap: () => showMonthDeposits(context, inv, m),
+      ),
       DataCell(Text(w == null ? '—' : brl(w))),
       DataCell(Text(b == null ? '—' : brl(b)), showEditIcon: true, onTap: () async {
         final v = await askMoney(context, 'Saldo no fim de ${m.label}', initial: b);
@@ -279,6 +283,109 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
       DataCell(Text(y == null ? '—' : brl(y), style: TextStyle(color: y == null ? null : (y >= 0 ? incomeColor : expenseColor)))),
       DataCell(Text(yp == null ? '—' : pct(yp))),
     ]);
+  }
+}
+
+/// Lista dos aportes de um mês, com edição, exclusão e "Adicionar aporte".
+class _MonthDeposits extends StatelessWidget {
+  final String investmentId;
+  final YearMonth month;
+  const _MonthDeposits({required this.investmentId, required this.month});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final inv = s.data.investments.where((i) => i.id == investmentId).firstOrNull;
+    if (inv == null) return const SizedBox.shrink();
+    final list = inv.depositsIn(month);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (list.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('Nenhum aporte em ${month.label}.', style: Theme.of(context).textTheme.bodySmall),
+        ),
+      for (final d in list)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.add_card, color: investColor, size: 20),
+          title: Text(brl(d.amount), style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(dateBr(d.date)),
+          onTap: () => editDeposit(context, inv, month, deposit: d),
+          trailing: IconButton(
+            tooltip: 'Excluir aporte',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => s.removeContribution(inv, d.id),
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => editDeposit(context, inv, month),
+          icon: const Icon(Icons.add),
+          label: const Text('Adicionar aporte'),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Diálogo com os aportes de um mês (aberto pelo histórico).
+Future<void> showMonthDeposits(BuildContext context, Investment inv, YearMonth month) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Aportes de ${month.label}'),
+        content: SizedBox(width: 400, child: _MonthDeposits(investmentId: inv.id, month: month)),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Fechar'))],
+      ),
+    );
+
+/// Cria (ou, com [deposit], edita) um aporte. A data sugerida cai em [month].
+Future<void> editDeposit(BuildContext context, Investment inv, YearMonth month, {Contribution? deposit}) async {
+  final s = context.read<AppState>();
+  final today = DateTime.now();
+  var date = deposit?.date ?? (YearMonth.fromDate(today) == month ? today : month.dateWithDay(today.day));
+  final firstOfMonth = inv.depositsIn(month).isEmpty && inv.plannedMonthlyContribution > 0;
+  final ctrl = TextEditingController(
+    text: moneyInput(deposit?.amount ?? (firstOfMonth ? inv.plannedMonthlyContribution : 0)),
+  );
+  final key = GlobalKey<FormState>();
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: Text(deposit == null ? 'Novo aporte em ${inv.name}' : 'Editar aporte'),
+        content: Form(
+          key: key,
+          child: SizedBox(
+            width: 360,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              DateField(label: 'Data', date: date, onChanged: (d) => set(() => date = d)),
+              const SizedBox(height: 14),
+              MoneyField(controller: ctrl, label: 'Valor', autofocus: true),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () {
+              if (key.currentState!.validate()) Navigator.pop(c, true);
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (saved != true) return;
+  final amount = parseMoney(ctrl.text) ?? 0;
+  if (deposit == null) {
+    if (amount > 0) s.addContribution(inv, date, amount);
+  } else if (amount <= 0) {
+    s.removeContribution(inv, deposit.id);
+  } else {
+    s.updateContribution(inv, deposit.id, date: date, amount: amount);
   }
 }
 
@@ -326,7 +433,7 @@ class _InvestmentFormState extends State<InvestmentForm> {
           plannedMonthlyContribution: parseMoney(_monthly.text) ?? 0,
           initialAmount: parseMoney(_initial.text) ?? 0,
           startMonth: _start,
-          contributions: old?.contributions,
+          deposits: old?.deposits,
           balances: old?.balances,
           withdrawals: old?.withdrawals,
           plannedUntil: old?.plannedUntil,
