@@ -152,57 +152,187 @@ class _IncomesTab extends StatelessWidget {
   }
 }
 
-class _GroupTab extends StatelessWidget {
+/// Seleção de vários lançamentos (ids dos gastos) para excluir de uma vez.
+class _Selection {
+  final Set<String> ids;
+  final void Function(Iterable<String> ids, bool selected) set;
+  const _Selection(this.ids, this.set);
+
+  bool? stateOf(Iterable<String> group) {
+    final list = group.toSet();
+    if (list.isEmpty) return false;
+    final n = list.where(ids.contains).length;
+    return n == 0 ? false : (n == list.length ? true : null);
+  }
+}
+
+class _GroupTab extends StatefulWidget {
   final ExpenseGroup group;
   const _GroupTab({required this.group});
+
+  @override
+  State<_GroupTab> createState() => _GroupTabState();
+}
+
+class _GroupTabState extends State<_GroupTab> {
+  /// Null = fora do modo de seleção.
+  Set<String>? _selected;
+
+  void _set(Iterable<String> ids, bool on) => setState(() => on ? _selected!.addAll(ids) : _selected!.removeAll(ids));
+
+  Future<void> _deleteSelected(AppState s) async {
+    final ids = _selected!;
+    final expenses = s.data.expenses.where((e) => ids.contains(e.id)).toList();
+    if (expenses.isEmpty) return;
+    final recurring = expenses.where((e) => e.recurring).length;
+    final installments = expenses.where((e) => !e.recurring && e.installments > 1).length;
+    final plans = s.data.plans.where((p) => ids.contains(p.expenseId)).map((p) => p.name).toList();
+    final notes = [
+      if (installments > 0) '$installments parcelado(s): todas as parcelas saem, inclusive as futuras.',
+      if (recurring > 0) '$recurring fixo(s) mensal(is): saem de todos os meses, inclusive os anteriores.',
+      if (plans.isNotEmpty) 'Compra de plano (${plans.join(', ')}): o plano volta para "Planejando".',
+    ];
+    final n = expenses.length;
+    final ok = await confirmDialog(
+      context,
+      n == 1 ? 'Excluir 1 lançamento?' : 'Excluir $n lançamentos?',
+      [
+        n == 1 ? '"${expenses.single.description}" sai de todos os meses.' : 'Eles saem de todos os meses.',
+        ...notes.map((t) => '• $t'),
+        'Dá para desfazer logo em seguida.',
+      ].join('\n'),
+    );
+    if (!ok || !mounted) return;
+    final undo = s.deleteExpenses(ids);
+    setState(() => _selected = null);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(n == 1 ? '1 lançamento excluído' : '$n lançamentos excluídos'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () {
+            if (!undo()) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Não deu para desfazer: os dados mudaram depois da exclusão.')),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final ym = s.selectedMonth;
-    final g = s.calc.group(ym, group);
-    final color = group == ExpenseGroup.fixed ? brandColor : const Color(0xFF8E6BBF);
+    final g = s.calc.group(ym, widget.group);
+    final color = widget.group == ExpenseGroup.fixed ? brandColor : const Color(0xFF8E6BBF);
+    final all = [...g.orphans, for (final l in g.lines) ...l.occurrences];
+    final allIds = all.map((o) => o.expense.id).toSet();
+    // Lançamentos que saíram da tela (mês trocado, excluídos) deixam de contar.
+    _selected?.retainAll(allIds);
+    final sel = _selected == null ? null : _Selection(_selected!, _set);
 
     final orphanSum = g.orphans.fold(0.0, (a, o) => a + o.amount);
-    return _Constrained(children: [
-      SectionCard(
-        title: '${group.label} — ${ym.label}',
-        child: BudgetBar(actual: g.actual, budget: g.budget, color: color),
-      ),
-      const SizedBox(height: 12),
-      if (g.orphans.isNotEmpty) ...[
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: debtColor, width: 1.2),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              ListTile(
-                leading: const Icon(Icons.help_outline, color: debtColor),
-                title: Text('Sem categoria (${g.orphans.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Toque em um lançamento para escolher a categoria'),
-                trailing: Text(brl(orphanSum), style: const TextStyle(fontWeight: FontWeight.w600)),
+    final list = _Constrained(
+      children: [
+        SectionCard(
+          title: '${widget.group.label} — ${ym.label}',
+          trailing: sel == null && all.isNotEmpty
+              ? TextButton.icon(
+                  onPressed: () => setState(() => _selected = {}),
+                  icon: const Icon(Icons.checklist, size: 18),
+                  label: const Text('Selecionar'),
+                )
+              : null,
+          child: BudgetBar(actual: g.actual, budget: g.budget, color: color),
+        ),
+        const SizedBox(height: 12),
+        if (g.orphans.isNotEmpty) ...[
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: debtColor, width: 1.2),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    leading: sel == null
+                        ? const Icon(Icons.help_outline, color: debtColor)
+                        : Checkbox(
+                            tristate: true,
+                            value: sel.stateOf(g.orphans.map((o) => o.expense.id)),
+                            onChanged: (v) => sel.set(g.orphans.map((o) => o.expense.id), v == true),
+                          ),
+                    title: Text('Sem categoria (${g.orphans.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(
+                      sel == null ? 'Toque em um lançamento para escolher a categoria' : 'Marque para selecionar todos',
+                    ),
+                    trailing: Text(brl(orphanSum), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  for (final o in g.orphans) _OccurrenceTile(o: o, selection: sel),
+                ],
               ),
-              for (final o in g.orphans) _OccurrenceTile(o: o),
-            ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        for (final line in g.lines) ...[_CategoryCard(line: line, ym: ym, selection: sel), const SizedBox(height: 10)],
+      ],
+    );
+    if (sel == null) return list;
+
+    final chosen = all.where((o) => sel.ids.contains(o.expense.id));
+    final sum = chosen.fold(0.0, (a, o) => a + o.amount);
+    final t = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        Material(
+          color: Theme.of(context).colorScheme.secondaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                Checkbox(tristate: true, value: sel.stateOf(allIds), onChanged: (v) => _set(allIds, v == true)),
+                Expanded(
+                  child: Text(
+                    sel.ids.isEmpty
+                        ? 'Selecione os lançamentos'
+                        : '${sel.ids.length} selecionado(s) · ${brl(sum)} em ${ym.shortLabel}',
+                    style: t.titleSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: expenseColor),
+                  onPressed: sel.ids.isEmpty ? null : () => _deleteSelected(s),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Excluir'),
+                ),
+                const SizedBox(width: 8),
+                TextButton(onPressed: () => setState(() => _selected = null), child: const Text('Cancelar')),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 10),
+        Expanded(child: list),
       ],
-      for (final line in g.lines) ...[
-        _CategoryCard(line: line, ym: ym),
-        const SizedBox(height: 10),
-      ],
-    ]);
+    );
   }
 }
 
 class _CategoryCard extends StatelessWidget {
   final CategoryLine line;
   final YearMonth ym;
-  const _CategoryCard({required this.line, required this.ym});
+  final _Selection? selection;
+  const _CategoryCard({required this.line, required this.ym, this.selection});
 
   @override
   Widget build(BuildContext context) {
@@ -214,11 +344,25 @@ class _CategoryCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         shape: const Border(),
-        initiallyExpanded: line.occurrences.isNotEmpty && line.occurrences.length <= 6,
+        initiallyExpanded: line.occurrences.isNotEmpty && (selection != null || line.occurrences.length <= 6),
+        // Ao entrar no modo de seleção a categoria abre, para dar para ver o que está marcado.
+        key: PageStorageKey('cat-${c.id}-${selection != null}'),
         leading: CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.15), child: Icon(Icons.label, size: 16, color: color)),
         title: Row(children: [
           Expanded(child: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-          if (c.id == PurchasePlan.categoryId)
+          if (selection != null)
+            if (line.occurrences.isEmpty)
+              const SizedBox()
+            else
+              Tooltip(
+                message: 'Selecionar todos de ${c.name}',
+                child: Checkbox(
+                  tristate: true,
+                  value: selection!.stateOf(line.occurrences.map((o) => o.expense.id)),
+                  onChanged: (v) => selection!.set(line.occurrences.map((o) => o.expense.id), v == true),
+                ),
+              )
+          else if (c.id == PurchasePlan.categoryId)
             const Tooltip(
               message: 'O orçamento desta categoria vem da aba Planos: as parcelas que a caixinha não cobre.',
               child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.flag_outlined, size: 18)),
@@ -230,12 +374,13 @@ class _CategoryCard extends StatelessWidget {
               icon: Icon(Icons.edit_note, size: 20, color: hasOverride ? brandColor : null),
               onPressed: () => _editBudget(context, s),
             ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'Adicionar gasto nesta categoria',
-            icon: const Icon(Icons.add, size: 20),
-            onPressed: () => showFormSheet(context, ExpenseForm(initialGroup: c.group, initialCategoryId: c.id)),
-          ),
+          if (selection == null)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Adicionar gasto nesta categoria',
+              icon: const Icon(Icons.add, size: 20),
+              onPressed: () => showFormSheet(context, ExpenseForm(initialGroup: c.group, initialCategoryId: c.id)),
+            ),
         ]),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -244,7 +389,7 @@ class _CategoryCard extends StatelessWidget {
         childrenPadding: const EdgeInsets.only(bottom: 8),
         children: line.occurrences.isEmpty
             ? [const Padding(padding: EdgeInsets.all(12), child: Text('Nenhum lançamento neste mês.'))]
-            : [for (final o in line.occurrences) _OccurrenceTile(o: o)],
+            : [for (final o in line.occurrences) _OccurrenceTile(o: o, selection: selection)],
       ),
     );
   }
@@ -284,7 +429,8 @@ class _CategoryCard extends StatelessWidget {
 
 class _OccurrenceTile extends StatelessWidget {
   final Occurrence o;
-  const _OccurrenceTile({required this.o});
+  final _Selection? selection;
+  const _OccurrenceTile({required this.o, this.selection});
 
   @override
   Widget build(BuildContext context) {
@@ -300,9 +446,14 @@ class _OccurrenceTile extends StatelessWidget {
       if (card != null) 'compra ${dateBr(e.date)}',
     ];
     final t = Theme.of(context).textTheme;
+    final sel = selection;
+    final checked = sel?.ids.contains(e.id) ?? false;
     return ListTile(
       dense: true,
-      leading: Icon(card != null ? Icons.credit_card : Icons.payments_outlined, color: card != null ? Color(card.color) : null),
+      selected: checked,
+      leading: sel != null
+          ? Checkbox(value: checked, onChanged: (v) => sel.set([e.id], v ?? false))
+          : Icon(card != null ? Icons.credit_card : Icons.payments_outlined, color: card != null ? Color(card.color) : null),
       title: Text(e.description),
       subtitle: Text(parts.join(' · ')),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -311,13 +462,15 @@ class _OccurrenceTile extends StatelessWidget {
           if (o.isInstallment) Text('total ${brl(e.totalAmount)}', style: t.bodySmall),
           if (e.overrides.containsKey(o.month.key)) Text('ajustado', style: t.bodySmall?.copyWith(color: brandColor)),
         ]),
-        if (e.group == ExpenseGroup.fixed)
+        if (e.group == ExpenseGroup.fixed && sel == null)
           Checkbox(value: o.paid, onChanged: (_) => s.togglePaid(e, o.month)),
       ]),
-      onTap: () => e.isUncategorized || !s.data.categories.any((c) => c.id == e.categoryId)
-          ? showCategorizeDialog(context, e)
-          : _actions(context, s),
-      onLongPress: () => _actions(context, s),
+      onTap: sel != null
+          ? () => sel.set([e.id], !checked)
+          : () => e.isUncategorized || !s.data.categories.any((c) => c.id == e.categoryId)
+              ? showCategorizeDialog(context, e)
+              : _actions(context, s),
+      onLongPress: sel != null ? null : () => _actions(context, s),
     );
   }
 

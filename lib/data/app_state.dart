@@ -109,7 +109,11 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Muda a cada alteração dos dados (usado para saber se ainda dá para desfazer uma exclusão).
+  int _revision = 0;
+
   void _changed({bool save = true}) {
+    _revision++;
     _calc = null;
     notifyListeners();
     if (save) {
@@ -197,9 +201,33 @@ class AppState extends ChangeNotifier {
   }
 
   void upsertExpense(Expense e) => _upsert(data.expenses, e, (x) => x.id);
-  void deleteExpense(String id) {
-    data.expenses.removeWhere((e) => e.id == id);
+  void deleteExpense(String id) => deleteExpenses([id]);
+
+  /// Exclui gastos de todos os meses. Se um deles é a compra de um plano, a compra é desfeita
+  /// (o plano volta a "Planejando" e os resgates da caixinha saem).
+  ///
+  /// Retorna uma função que desfaz a exclusão: ela devolve true se conseguiu, ou false se os
+  /// dados já mudaram depois disso (aí não desfaz, para não perder a outra alteração).
+  bool Function() deleteExpenses(Iterable<String> ids) {
+    final ids0 = ids.toSet();
+    final snapshot = jsonEncode(data.toJson());
+    for (final p in data.plans.where((p) => ids0.contains(p.expenseId))) {
+      _removeWithdrawals(p);
+      p
+        ..expenseId = null
+        ..paidTotal = null
+        ..savingsUsed = 0;
+      _syncSavings(p);
+    }
+    data.expenses.removeWhere((e) => ids0.contains(e.id));
     _changed();
+    final rev = _revision;
+    return () {
+      if (_revision != rev) return false;
+      data = AppData.fromJson(jsonDecode(snapshot) as Map<String, dynamic>);
+      _changed();
+      return true;
+    };
   }
 
   void addExpenses(List<Expense> list) {
