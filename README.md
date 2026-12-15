@@ -34,11 +34,14 @@ A visão geral do mês selecionado:
 - **Saldo previsto**: saldo inicial + receitas − tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria). Embaixo, o **real até agora**, que deve bater com o saldo da conta.
 - **Resumo do orçamento**: como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra, e um gráfico de orçado x real por grupo.
 - **Orçado x Real** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta.
+- **Orçamento por categoria**: cada categoria, mais dívidas e investimentos, com o gasto, o orçado que ainda resta e o que passou do orçado. Mostra a de maior peso no mês e a mais estourada, e pode ser ordenado por peso ou por estouro.
 - **Para onde vai o dinheiro**: gráfico por categoria.
 - **Próximos vencimentos** dos 7 dias seguintes e contas atrasadas.
 - **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
 - **Faturas que vencem no mês**, por cartão.
 - **Parcelas**: quantas parcelas (compras parceladas e dívidas) caem no mês, quanto da renda elas comprometem, um gráfico de como esse valor cai nos próximos meses e a lista de quando cada uma acaba.
+
+![Orçamento por categoria e parcelas do mês](docs/screenshots/resumo-categorias.png)
 
 ![Parcelas do mês](docs/screenshots/resumo-parcelas.png)
 
@@ -125,6 +128,21 @@ Botão **Importar fatura** no topo do app:
 - Tabela **mês a mês** com receitas, fixos, variáveis, dívidas, aportes e sobra.
 - **Alívios no orçamento**: os meses em que parcelas e dívidas terminam e quanto isso libera por mês.
 
+#### Simulador: e se...?
+
+![Simulador de cenários](docs/screenshots/futuro-simulador.png)
+
+Uma aba da tela Futuro para testar decisões antes de tomá-las. Ela parte de tudo o que já está no orçamento e compara a projeção atual com o cenário montado:
+
+- **Mudar salário**: aumento (ou redução) em % ou em R$ a partir de um mês.
+- **Nova parcela**: X reais em Y vezes a partir de um mês.
+- **Investir mais**: aporte extra por mês, com a rentabilidade que você informar.
+- **Adiantar parcelas**: cada compra parcelada ou dívida em andamento tem um botão **Adiantar**. Você informa quantas parcelas e quanto fica cada uma paga antes, e vê a economia e os meses que ficam livres.
+
+![Adiantar parcelas](docs/screenshots/futuro-adiantar.png)
+
+Cada ajuste pode ser editado, ligado e desligado. O resultado mostra a sobra média por mês, o caixa e o patrimônio no fim do período e o mês mais apertado, sempre comparados com a projeção atual, além do gráfico e da tabela mês a mês. Nada do simulador altera seus lançamentos.
+
 ### Simuladores
 
 ![Simuladores](docs/screenshots/simulador.png)
@@ -186,6 +204,7 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/logic/finance.dart` – resumo mensal, projeção e matemática de investimentos
 - `lib/logic/plans.dart` – planos de compra: caixinha, abatimento das parcelas e comparação de cenários
 - `lib/logic/installments.dart` – parcelas do mês: peso na renda, linha do tempo e quando cada uma acaba
+- `lib/logic/scenario.dart` – simulador "e se...?": ajustes aplicados sobre uma cópia dos dados e comparação das projeções
 - `lib/data/app_state.dart` – estado global e persistência
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
 - `lib/services/self_updater.dart` – download verificado e instalação automática por sistema

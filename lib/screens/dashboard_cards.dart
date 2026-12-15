@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../logic/finance.dart';
+import '../models/models.dart';
 import '../logic/installments.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -43,7 +44,8 @@ class _Legend extends StatelessWidget {
 /// Faixa horizontal com a divisão de um total em partes coloridas.
 class _StackedBar extends StatelessWidget {
   final List<(double, Color)> parts;
-  const _StackedBar(this.parts);
+  final double height;
+  const _StackedBar(this.parts, {this.height = 20});
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +53,7 @@ class _StackedBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
       child: SizedBox(
-        height: 20,
+        height: height,
         child: Row(
           children: [
             for (final p in parts)
@@ -471,6 +473,209 @@ class _InstallmentRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Uma linha do gráfico de orçamento por categoria.
+class _BudgetItem {
+  final String name;
+  final Color color;
+  final double budget, actual;
+
+  /// Sem estouro: investimentos (passar da meta é bom) e compras planejadas.
+  final bool higherIsBetter;
+  const _BudgetItem(this.name, this.color, this.budget, this.actual, {this.higherIsBetter = false});
+
+  /// O que pesa no mês: o maior entre o orçado e o lançado.
+  double get expected => math.max(budget, actual);
+  double get over => higherIsBetter ? 0 : math.max(0, actual - budget);
+}
+
+enum _BudgetSort { weight, over }
+
+/// Orçamento por categoria (com dívidas e investimentos): onde está o maior peso do mês
+/// e quais categorias estouraram.
+class CategoryBudgetCard extends StatefulWidget {
+  final MonthSummary summary;
+  const CategoryBudgetCard({super.key, required this.summary});
+
+  @override
+  State<CategoryBudgetCard> createState() => _CategoryBudgetCardState();
+}
+
+class _CategoryBudgetCardState extends State<CategoryBudgetCard> {
+  _BudgetSort _sort = _BudgetSort.weight;
+
+  List<_BudgetItem> _items() {
+    final m = widget.summary;
+    final orphan = [...m.fixed.orphans, ...m.variable.orphans].fold(0.0, (s, o) => s + o.amount);
+    return [
+      for (final l in [...m.fixed.lines, ...m.variable.lines])
+        // O orçamento de "Compras planejadas" vem dos planos (não é definido pela pessoa) e as
+        // compras já feitas saem dele: não faz sentido chamar isso de estouro.
+        _BudgetItem(
+          l.category.name,
+          Color(l.category.color),
+          l.budget,
+          l.actual,
+          higherIsBetter: l.category.id == PurchasePlan.categoryId,
+        ),
+      if (orphan > 0) _BudgetItem('Sem categoria', Colors.grey, 0, orphan),
+      _BudgetItem('Dívidas', debtColor, m.debtPlanned, m.debtActual),
+      _BudgetItem('Investimentos', investColor, m.investPlanned, m.investActual, higherIsBetter: true),
+    ].where((i) => i.expected > 0.005).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final items = _items();
+    if (items.isEmpty) {
+      return const SectionCard(
+        title: 'Orçamento por categoria',
+        child: EmptyState(icon: Icons.align_horizontal_left, message: 'Sem orçamento nem lançamentos neste mês.'),
+      );
+    }
+    final total = items.fold(0.0, (s, i) => s + i.expected);
+    final byWeight = [...items]..sort((a, b) => b.expected.compareTo(a.expected));
+    final overs = items.where((i) => i.over > 0.005).toList()..sort((a, b) => b.over.compareTo(a.over));
+    final sorted = _sort == _BudgetSort.weight ? byWeight : [...overs, ...byWeight.where((i) => !overs.contains(i))];
+    final maxValue = byWeight.first.expected;
+    final top = byWeight.first;
+
+    return SectionCard(
+      title: 'Orçamento por categoria',
+      trailing: SegmentedButton<_BudgetSort>(
+        showSelectedIcon: false,
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        segments: const [
+          ButtonSegment(value: _BudgetSort.weight, label: Text('Maior peso')),
+          ButtonSegment(value: _BudgetSort.over, label: Text('Estouros')),
+        ],
+        selected: {_sort},
+        onSelectionChanged: (s) => setState(() => _sort = s.first),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'Maior peso: '),
+                    TextSpan(
+                      text: top.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(text: ' (${_pct0(top.expected / total)} das saídas previstas)'),
+                  ],
+                ),
+              ),
+              if (overs.isNotEmpty)
+                Text.rich(
+                  TextSpan(
+                    style: const TextStyle(color: expenseColor),
+                    children: [
+                      const TextSpan(text: 'Mais estourada: '),
+                      TextSpan(
+                        text: overs.first.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: ' (+${brl(overs.first.over)})'),
+                    ],
+                  ),
+                )
+              else
+                const Text('Nenhuma categoria acima do orçado.', style: TextStyle(color: incomeColor)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final i in sorted) _BudgetRow(item: i, maxValue: maxValue, total: total),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              const _Legend(Colors.grey, 'Gasto'),
+              const _Legend(Colors.grey, 'Orçado que ainda resta', faded: true),
+              const _Legend(expenseColor, 'Acima do orçado'),
+              Text('% = parte das saídas previstas do mês', style: t.bodySmall),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetRow extends StatelessWidget {
+  final _BudgetItem item;
+  final double maxValue, total;
+  const _BudgetRow({required this.item, required this.maxValue, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final i = item;
+    final spent = i.higherIsBetter ? i.actual : math.min(i.actual, i.budget);
+    final left = math.max(0.0, i.budget - i.actual);
+    final parts = <(double, Color)>[(spent, i.color), (left, i.color.withValues(alpha: _fade(context))), (i.over, expenseColor)];
+    final share = maxValue > 0 ? i.expected / maxValue : 0.0;
+    final status = i.over > 0.005
+        ? '+${brl(i.over)} acima'
+        : i.budget > 0
+        ? '${brl(i.actual)} de ${brl(i.budget)}'
+        : brl(i.actual);
+
+    return Tooltip(
+      message: '${i.name}\nOrçado ${brl(i.budget)} · ${i.higherIsBetter ? 'Aportado' : 'Gasto'} ${brl(i.actual)}',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: i.color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(width: 170, child: Text(i.name, overflow: TextOverflow.ellipsis)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(width: math.max(4, c.maxWidth * share), child: _StackedBar(parts, height: 14)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 190,
+              child: Text(
+                status,
+                textAlign: TextAlign.right,
+                style: t.bodySmall?.copyWith(
+                  color: i.over > 0.005 ? expenseColor : null,
+                  fontWeight: i.over > 0.005 ? FontWeight.w600 : null,
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 44,
+              child: Text(
+                _pct0(i.expected / total),
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

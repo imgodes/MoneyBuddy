@@ -119,4 +119,28 @@ void main() {
     expect(find.text('20,00%'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('orçamento por categoria mostra o maior peso e os estouros', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final d = data();
+    // Casa: orçado 1.000; em janeiro tem TV 300 + sofá 200 + mercado 800 = 1.300 (estoura 300).
+    d.categories.single.monthlyBudget = 1000;
+    d.categories.add(Category(id: 'lazer', name: 'Lazer', group: ExpenseGroup.variable, color: 0, monthlyBudget: 150));
+    final calc = FinanceCalculator(d, today: jan);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: CategoryBudgetCard(summary: calc.month(jan)))),
+    ));
+
+    expect(find.text('Orçamento por categoria'), findsOneWidget);
+    expect(find.text('Dívidas'), findsOneWidget);
+    expect(find.textContaining('300,00 acima'), findsOneWidget);
+    expect(find.textContaining('Mais estourada'), findsOneWidget);
+    expect(find.text('Lazer'), findsOneWidget);
+    await tester.tap(find.text('Estouros'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

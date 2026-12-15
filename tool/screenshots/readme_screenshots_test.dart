@@ -20,6 +20,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:money_buddy/data/app_state.dart';
 import 'package:money_buddy/main.dart';
+import 'package:money_buddy/logic/scenario.dart';
 import 'package:money_buddy/models/models.dart';
 import 'package:money_buddy/screens/home_shell.dart';
 import 'package:money_buddy/services/update_service.dart';
@@ -321,8 +322,10 @@ void main() {
   }
 
   testWidgets('telas do README', (tester) async {
-    await start(tester);
+    final state = await start(tester);
     await _shot(tester, 'resumo');
+    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Orçamento por categoria')), alignment: 0));
+    await _shot(tester, 'resumo-categorias');
     await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Parcelas').first), alignment: 0));
     await _shot(tester, 'resumo-parcelas');
 
@@ -348,6 +351,28 @@ void main() {
 
     await _go(tester, 'Futuro');
     await _shot(tester, 'futuro');
+
+    // Simulador "e se...?": salário +10%, uma compra nova parcelada, investir mais e adiantar o notebook.
+    await tester.tap(find.text('Simulador: e se...?'));
+    await tester.pumpAndSettle();
+    final next = YearMonth.now().add(1);
+    state.upsertAdjustment(IncomeChange('sim-salario', value: 0.10, percent: true, from: next));
+    state.upsertAdjustment(NewInstallment('sim-celular', description: 'Celular novo', amount: 350, count: 10, from: next));
+    state.upsertAdjustment(ExtraInvestment('sim-aporte', amount: 300, from: YearMonth.now()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Adiantar').at(4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adiantar').at(4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('−10%'));
+    await _shot(tester, 'futuro-adiantar');
+    await tester.tap(find.text('Adicionar'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('E se...?')), alignment: 0));
+    await _shot(tester, 'futuro-simulador');
+    state.clearScenario();
+    await tester.tap(find.text('Projeção'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Importar fatura').first);
     await tester.pumpAndSettle();

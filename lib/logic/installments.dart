@@ -8,6 +8,8 @@ enum InstallmentKind { purchase, debt }
 
 /// Uma parcela que cai em um mês.
 class ActiveInstallment {
+  /// Id do gasto ou da dívida.
+  final String id;
   final String name;
 
   /// Cartão, categoria ou credor.
@@ -26,6 +28,7 @@ class ActiveInstallment {
   final double remainingAmount;
 
   const ActiveInstallment({
+    required this.id,
     required this.name,
     required this.detail,
     required this.kind,
@@ -97,6 +100,7 @@ extension InstallmentMath on FinanceCalculator {
       }
       out.add(
         ActiveInstallment(
+          id: e.id,
           name: e.description,
           detail: card?.name ?? cats[e.categoryId] ?? 'Sem categoria',
           kind: InstallmentKind.purchase,
@@ -113,6 +117,7 @@ extension InstallmentMath on FinanceCalculator {
       if (n == null) continue;
       out.add(
         ActiveInstallment(
+          id: d.id,
           name: d.name,
           detail: d.creditor.isEmpty ? 'Dívida' : d.creditor,
           kind: InstallmentKind.debt,

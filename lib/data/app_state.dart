@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../logic/billing.dart';
 import '../logic/finance.dart';
 import '../logic/plans.dart';
+import '../logic/scenario.dart';
 import '../models/models.dart';
 import '../utils/month.dart';
 
@@ -18,8 +19,18 @@ const _uuid = Uuid();
 String newId() => _uuid.v4();
 
 const categoryPalette = <int>[
-  0xFF5C6BC0, 0xFF26A69A, 0xFFEF5350, 0xFFFFA726, 0xFFAB47BC, 0xFF42A5F5,
-  0xFF66BB6A, 0xFFEC407A, 0xFF8D6E63, 0xFF78909C, 0xFFD4E157, 0xFF29B6F6,
+  0xFF5C6BC0,
+  0xFF26A69A,
+  0xFFEF5350,
+  0xFFFFA726,
+  0xFFAB47BC,
+  0xFF42A5F5,
+  0xFF66BB6A,
+  0xFFEC407A,
+  0xFF8D6E63,
+  0xFF78909C,
+  0xFFD4E157,
+  0xFF29B6F6,
 ];
 
 /// Estado global do app: dados, mês selecionado e persistência local.
@@ -33,6 +44,30 @@ class AppState extends ChangeNotifier {
   FinanceCalculator? _calc;
 
   FinanceCalculator get calc => _calc ??= FinanceCalculator(data);
+
+  /// Ajustes do simulador "e se...?" (só em memória, não alteram nem salvam os dados).
+  final List<Adjustment> scenario = [];
+
+  void upsertAdjustment(Adjustment a) {
+    final i = scenario.indexWhere((x) => x.id == a.id);
+    i >= 0 ? scenario[i] = a : scenario.add(a);
+    notifyListeners();
+  }
+
+  void removeAdjustment(Adjustment a) {
+    scenario.removeWhere((x) => x.id == a.id);
+    notifyListeners();
+  }
+
+  void toggleAdjustment(Adjustment a, bool on) {
+    a.enabled = on;
+    notifyListeners();
+  }
+
+  void clearScenario() {
+    scenario.clear();
+    notifyListeners();
+  }
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -56,20 +91,22 @@ class AppState extends ChangeNotifier {
     var i = 0;
     Category c(String name, ExpenseGroup g) =>
         Category(id: newId(), name: name, group: g, color: categoryPalette[i++ % categoryPalette.length]);
-    return AppData(categories: [
-      c('Moradia', ExpenseGroup.fixed),
-      c('Contas da casa', ExpenseGroup.fixed),
-      c('Saúde', ExpenseGroup.fixed),
-      c('Educação', ExpenseGroup.fixed),
-      c('Assinaturas', ExpenseGroup.fixed),
-      c('Transporte', ExpenseGroup.fixed),
-      c('Mercado', ExpenseGroup.variable),
-      c('Restaurantes e delivery', ExpenseGroup.variable),
-      c('Lazer', ExpenseGroup.variable),
-      c('Compras', ExpenseGroup.variable),
-      c('Combustível e apps', ExpenseGroup.variable),
-      c('Outros', ExpenseGroup.variable),
-    ]);
+    return AppData(
+      categories: [
+        c('Moradia', ExpenseGroup.fixed),
+        c('Contas da casa', ExpenseGroup.fixed),
+        c('Saúde', ExpenseGroup.fixed),
+        c('Educação', ExpenseGroup.fixed),
+        c('Assinaturas', ExpenseGroup.fixed),
+        c('Transporte', ExpenseGroup.fixed),
+        c('Mercado', ExpenseGroup.variable),
+        c('Restaurantes e delivery', ExpenseGroup.variable),
+        c('Lazer', ExpenseGroup.variable),
+        c('Compras', ExpenseGroup.variable),
+        c('Combustível e apps', ExpenseGroup.variable),
+        c('Outros', ExpenseGroup.variable),
+      ],
+    );
   }
 
   void _changed({bool save = true}) {
@@ -263,12 +300,9 @@ class AppState extends ChangeNotifier {
   // ---------- Planos de compra ----------
   void _ensurePlanCategory() {
     if (data.categories.any((c) => c.id == PurchasePlan.categoryId)) return;
-    data.categories.add(Category(
-      id: PurchasePlan.categoryId,
-      name: PurchasePlan.categoryName,
-      group: ExpenseGroup.variable,
-      color: 0xFF00897B,
-    ));
+    data.categories.add(
+      Category(id: PurchasePlan.categoryId, name: PurchasePlan.categoryName, group: ExpenseGroup.variable, color: 0xFF00897B),
+    );
   }
 
   /// Salva um plano (e a caixinha nova, se houver). Enquanto não comprado, o aporte planejado

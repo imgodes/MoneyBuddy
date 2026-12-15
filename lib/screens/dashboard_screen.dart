@@ -109,6 +109,8 @@ class DashboardScreen extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 16),
+        CategoryBudgetCard(summary: m),
+        const SizedBox(height: 16),
         SectionCard(title: 'Para onde vai o dinheiro', child: _CategoryPie(summary: m)),
       ];
 
