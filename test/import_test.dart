@@ -73,6 +73,74 @@ Limite de crédito total:
 R\$ 10.000,00
 ''';
 
+/// Fatura fictícia do Itaú, no mesmo layout do texto extraído do PDF.
+const itauText = '''Local de Pagamento
+Data de Vencimento
+05/01/2027
+R\$ 1.150,00
+Banco Itaú S.A. 341-7
+Resumo da fatura em R\$
+Total da fatura anterior 0,00
+ Pagamentos efetuados -300,00
+Lançamentos atuais 1.450,00
+Total desta fatura 1.150,00
+Titular FULANO DE TAL
+Cartão 1234.XXXX.XXXX.9876
+Postagem: 28/12/2026
+Vencimento: 05/01/2027
+Emissão: 28/12/2026
+Pagamentos efetuados
+DATA VALOR EM R\$
+10/12 Pagamento via conta -300,00
+Total dos pagamentos -300,00
+Lançamentos: compras e saques
+FULANO TAL
+DATA ESTABELECIMENTO VALOR EM R\$
+15/10 LOJA EXEMPLO 03/10 120,00
+outros
+20/12 MERCADO DO BAIRRO 230,50
+supermercado SAO PAULO
+21/12 APP DE TRANSPORTE 18,90
+transporte Sao Paulo
+continua...
+Lançamentos: compras e saques
+DATA ESTABELECIMENTO VALOR EM R\$
+22/12 ESTORNO LOJA -20,00
+outros SAO PAULO
+Lançamentos no cartão 349,40
+BELTRANA DE TAL
+DATA ESTABELECIMENTO VALOR EM R\$
+18/12 FARMACIA CENTRAL 89,90
+saúde SAO PAULO
+19/12 CURSO ONLINE 01/02 500,00
+educação SAO PAULO
+Lançamentos no cartão 589,90
+Lançamentos internacionais
+FULANO TAL
+DATA ESTABELECIMENTO US\$ R\$
+12/12 JOGO DIGITAL 59,50
+10,00 USD 10,00
+Dólar de Conversão R\$ 5,95
+Total transações inter. em R\$ 59,50
+Repasse de IOF em R\$ 2,08
+Total lançamentos inter. em R\$ 61,58
+Lançamentos: produtos e serviços
+DATA PRODUTOS/SERVIÇOS VALOR EM R\$
+27/12 PIX FULANO 449,12
+Principal (R\$ 440,00) + Juros (R\$ 9,12)
+Lançamentos produtos e serviços 449,12
+Total dos lançamentos atuais 1.450,00
+Compras parceladas - próximas faturas
+DATA ESTABELECIMENTO VALOR EM R\$
+15/10 LOJA EXEMPLO 04/10 120,00
+19/12 CURSO ONLINE 02/02 500,00
+Próxima fatura 620,00
+Limites de crédito Valor em R\$
+Limite total de crédito 5.000,00
+Encargos cobrados nesta fatura
+Juros do rotativo 15,49 % 0,00
+''';
+
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
@@ -170,6 +238,62 @@ void main() {
     test('soma bate com o total da fatura', () {
       final c = analyzeStatement(statement: st, invoiceMonth: st.dueMonth!, cardId: 'inter', existing: []);
       expect(c.where((x) => x.selected).fold(0.0, (a, x) => a + x.item.amount), closeTo(214.48, 0.001));
+    });
+  });
+
+  group('Itaú PDF (texto)', () {
+    final st = ItauStatementParser.parse(itauText);
+
+    test('detecta o formato sem confundir com o Inter', () {
+      expect(ItauStatementParser.looksLike(itauText), isTrue);
+      expect(InterStatementParser.looksLike(itauText), isFalse);
+      expect(ItauStatementParser.looksLike(interText), isFalse);
+      expect(st.bank, 'Itaú');
+      expect(st.dueDate, DateTime(2027, 1, 5));
+      expect(st.total, 1450);
+    });
+
+    test('lê todas as seções e ignora as parcelas das próximas faturas', () {
+      expect(st.items.map((i) => i.description), [
+        'Pagamento via conta',
+        'LOJA EXEMPLO 03/10',
+        'MERCADO DO BAIRRO',
+        'APP DE TRANSPORTE',
+        'ESTORNO LOJA',
+        'FARMACIA CENTRAL',
+        'CURSO ONLINE 01/02',
+        'JOGO DIGITAL',
+        'Repasse de IOF (compras internacionais)',
+        'PIX FULANO',
+      ]);
+      final byDesc = {for (final i in st.items) i.description: i};
+      expect(byDesc['Pagamento via conta']!.kind, ItemKind.payment);
+      expect(byDesc['ESTORNO LOJA']!.kind, ItemKind.refund);
+      expect(byDesc['Repasse de IOF (compras internacionais)']!.kind, ItemKind.fee);
+      expect(byDesc['JOGO DIGITAL']!.amount, 59.5);
+      final loja = byDesc['LOJA EXEMPLO 03/10']!;
+      expect((loja.baseDescription, loja.installment, loja.installments), ('LOJA EXEMPLO', 3, 10));
+    });
+
+    test('ano dos lançamentos vem da emissão (dezembro e outubro de 2026, numa fatura que vence em 2027)', () {
+      final byDesc = {for (final i in st.items) i.description: i};
+      expect(byDesc['LOJA EXEMPLO 03/10']!.date, DateTime(2026, 10, 15));
+      expect(byDesc['PIX FULANO']!.date, DateTime(2026, 12, 27));
+    });
+
+    test('final do cartão só nos lançamentos do titular', () {
+      final byDesc = {for (final i in st.items) i.description: i};
+      expect(byDesc['MERCADO DO BAIRRO']!.cardSuffix, '9876');
+      expect(byDesc['ESTORNO LOJA']!.cardSuffix, '9876');
+      expect(byDesc['FARMACIA CENTRAL']!.cardSuffix, isNull);
+      expect(byDesc['JOGO DIGITAL']!.cardSuffix, '9876');
+    });
+
+    test('soma dos lançamentos atuais bate com o total', () {
+      final current = st.items.where((i) => i.kind != ItemKind.payment).fold(0.0, (s, i) => s + i.amount);
+      expect(current, closeTo(st.total!, 0.001));
+      final selected = st.items.where((i) => i.selectedByDefault).fold(0.0, (s, i) => s + i.amount);
+      expect(selected, closeTo(1470, 0.001)); // sem o estorno, que vem desmarcado
     });
   });
 

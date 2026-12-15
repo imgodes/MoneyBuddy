@@ -80,6 +80,7 @@ Botão **Importar fatura** no topo do app:
 
 - **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
 - **Inter**: PDF da fatura. O vencimento e o total são lidos do documento, e o app confere se a soma dos lançamentos bate com o total. Inclui *Pix no crédito* (à vista e parcelado).
+- **Itaú**: PDF da fatura, com os lançamentos do titular e dos cartões adicionais, compras internacionais (com o repasse de IOF) e *Pix no crédito*. O ano de cada lançamento vem da data de emissão; as parcelas das próximas faturas não são importadas.
 - Tudo entra em **Sem categoria** para você categorizar depois.
 - Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos vêm desmarcados.
 - Parcelados entram com as parcelas restantes nos meses seguintes. Reimportar a mesma fatura (ou importar a seguinte) não duplica lançamentos.
@@ -209,11 +210,11 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
 - `lib/services/self_updater.dart` – download verificado e instalação automática por sistema
 - `lib/services/mac_migration.dart` – cópia única dos dados da antiga sandbox do macOS (até a 1.1)
-- `lib/import/` – leitura das faturas (Nubank CSV, Inter PDF) e regras de importação
+- `lib/import/` – leitura das faturas (Nubank CSV, Inter e Itaú PDF) e regras de importação
 - `packaging/` – scripts dos instaladores (DMG, Inno Setup, .deb)
 - `lib/screens/` – telas
 
 ## Fase 2 (planejado)
 
 - Integração com a B3 para importar posição de investimentos.
-- Importação de faturas de outros bancos (hoje: Nubank e Inter).
+- Importação de faturas de outros bancos (hoje: Nubank, Inter e Itaú).

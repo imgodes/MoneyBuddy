@@ -70,10 +70,16 @@ jobs:
             [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || { echo "::error::$bin não é universal ($archs)"; exit 1; }
           done
       - run: packaging/macos/build_dmg.sh ${{ needs.version.outputs.version }}
+      - name: Conferir o DMG e registrar o checksum
+        run: |
+          hdiutil verify dist/*.dmg
+          cd dist && for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; done && cat *.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.sha256
           if-no-files-found: error
 
   windows:
@@ -99,10 +105,20 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ needs.version.outputs.version }}" packaging\windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Registrar o checksum
+        shell: pwsh
+        run: |
+          Get-ChildItem dist\*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            [IO.File]::WriteAllText("$($_.FullName).sha256", "$h  $($_.Name)`n")
+          }
+          Get-Content dist\*.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.sha256
           if-no-files-found: error
 
   linux:
@@ -123,10 +139,14 @@ jobs:
       - run: flutter pub get
       - run: flutter build linux --release --build-name ${{ needs.version.outputs.version }} --build-number ${{ github.run_number }}
       - run: packaging/linux/build_deb.sh ${{ needs.version.outputs.version }}
+      - name: Registrar o checksum
+        run: cd dist && for f in *.deb; do sha256sum "$f" > "$f.sha256"; done && cat *.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: dist/*.deb
+          path: |
+            dist/*.deb
+            dist/*.sha256
           if-no-files-found: error
 
   release:
@@ -140,6 +160,15 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # O download dos artefatos já veio cortado sem dar erro (DMG da 1.5.0): confere cada arquivo
+      # com o checksum calculado no job que o gerou antes de publicar.
+      - name: Conferir os arquivos baixados
+        run: |
+          cd dist
+          ls -la
+          for f in *.sha256; do sha256sum -c "$f"; done
+          [ "$(ls *.sha256 | wc -l)" -eq 3 ] || { echo "::error::faltam checksums dos instaladores"; exit 1; }
+          rm *.sha256
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2

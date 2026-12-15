@@ -3,6 +3,7 @@
 // Formatos suportados:
 //  - Nubank: CSV "date,title,amount" (exportado pelo app/site).
 //  - Inter: PDF da fatura (o texto é extraído antes e passado para [InterStatementParser]).
+//  - Itaú: PDF da fatura ([ItauStatementParser]).
 //
 // Os parsers são puros (sem Flutter/IO) para serem testáveis.
 
@@ -64,7 +65,7 @@ class ParsedStatement {
   final String bank;
   final List<StatementItem> items;
 
-  /// Vencimento informado na fatura (Inter). Nubank CSV não traz.
+  /// Vencimento informado na fatura (Inter, Itaú). Nubank CSV não traz.
   final DateTime? dueDate;
 
   /// Total da fatura informado no documento (para conferência).
@@ -125,8 +126,11 @@ final _installmentPatterns = <RegExp>[
 
 ItemKind _classify(String description, double amount) {
   final d = description.toLowerCase();
-  if (d.contains('pagamento recebido') || d.contains('pagamento on line') || d.contains('pagamento online') ||
-      d.startsWith('pagamento de fatura') || d == 'pagamento') {
+  if (d.contains('pagamento recebido') ||
+      d.contains('pagamento on line') ||
+      d.contains('pagamento online') ||
+      d.startsWith('pagamento de fatura') ||
+      d == 'pagamento') {
     return ItemKind.payment;
   }
   if (d.contains('pendente do mês anterior') || d.contains('pendente do mes anterior') || d.contains('saldo anterior')) {
@@ -169,15 +173,17 @@ class NubankCsvParser {
         continue;
       }
       final (base, i, n) = splitInstallment(title);
-      items.add(StatementItem(
-        date: date,
-        description: title,
-        baseDescription: base,
-        amount: amount,
-        installment: i,
-        installments: n,
-        kind: _classify(title, amount),
-      ));
+      items.add(
+        StatementItem(
+          date: date,
+          description: title,
+          baseDescription: base,
+          amount: amount,
+          installment: i,
+          installments: n,
+          kind: _classify(title, amount),
+        ),
+      );
     }
     if (items.isEmpty) throw StatementFormatException('Nenhum lançamento encontrado no CSV.');
     return ParsedStatement(bank: 'Nubank', items: items);
@@ -226,14 +232,25 @@ class NubankCsvParser {
 // Inter (texto extraído do PDF)
 
 const _months = {
-  'jan': 1, 'fev': 2, 'mar': 3, 'abr': 4, 'mai': 5, 'jun': 6,
-  'jul': 7, 'ago': 8, 'set': 9, 'out': 10, 'nov': 11, 'dez': 12,
+  'jan': 1,
+  'fev': 2,
+  'mar': 3,
+  'abr': 4,
+  'mai': 5,
+  'jun': 6,
+  'jul': 7,
+  'ago': 8,
+  'set': 9,
+  'out': 10,
+  'nov': 11,
+  'dez': 12,
 };
 
 class InterStatementParser {
   static bool looksLike(String text) {
     final t = text.toLowerCase();
-    return t.contains('despesas da fatura') && (t.contains('inter') || t.contains('pontos loop')) &&
+    return t.contains('despesas da fatura') &&
+        (t.contains('inter') || t.contains('pontos loop')) &&
         RegExp(r'\d{2} de [a-zç]{3}\.? \d{4}').hasMatch(t);
   }
 
@@ -261,16 +278,18 @@ class InterStatementParser {
     void emit(DateTime date, String desc, String amountText, bool credit) {
       final value = parseBrAmount(amountText) * (credit ? -1 : 1);
       final (base, i, n) = splitInstallment(desc);
-      items.add(StatementItem(
-        date: date,
-        description: desc,
-        baseDescription: base,
-        amount: value,
-        installment: i,
-        installments: n,
-        kind: _classify(desc, value),
-        cardSuffix: card,
-      ));
+      items.add(
+        StatementItem(
+          date: date,
+          description: desc,
+          baseDescription: base,
+          amount: value,
+          installment: i,
+          installments: n,
+          kind: _classify(desc, value),
+          cardSuffix: card,
+        ),
+      );
     }
 
     for (final line in lines) {
@@ -343,6 +362,141 @@ class InterStatementParser {
     if (items.isEmpty) throw StatementFormatException('Nenhum lançamento encontrado na fatura do Inter.');
     return ParsedStatement(bank: 'Inter', items: items, dueDate: due, total: total);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Itaú (texto extraído do PDF)
+
+/// Fatura do cartão Itaú. Os lançamentos vêm como "DD/MM ESTABELECIMENTO [NN/NN] VALOR",
+/// sem o ano (deduzido da data de emissão), divididos por seções:
+///  - "Pagamentos efetuados": pagamentos da fatura anterior (nunca importados);
+///  - "Lançamentos: compras e saques": por titular/adicional, com a categoria do Itaú na linha de baixo;
+///  - "Lançamentos internacionais": o valor em R$ fica na linha da data; depois vem o "Repasse de IOF";
+///  - "Lançamentos: produtos e serviços": Pix no crédito, seguros etc.;
+///  - "Compras parceladas - próximas faturas": parcelas FUTURAS, que não são desta fatura (ignoradas).
+class ItauStatementParser {
+  static bool looksLike(String text) {
+    final t = text.toLowerCase();
+    return t.contains('itaú') || t.contains('itau')
+        ? t.contains('lançamentos: compras e saques') || t.contains('resumo da fatura em r\$')
+        : false;
+  }
+
+  static final _item = RegExp(r'^(\d{2})/(\d{2})\s+(.+?)\s+(-?\s?\d{1,3}(?:\.\d{3})*,\d{2})$');
+  static final _due = RegExp(r'^Vencimento:\s*(\d{2})/(\d{2})/(\d{4})', caseSensitive: false);
+  static final _issued = RegExp(r'^Emiss[ãa]o:\s*(\d{2})/(\d{2})/(\d{4})', caseSensitive: false);
+  // Para conferência usa os lançamentos atuais (o "Total desta fatura" já desconta os pagamentos).
+  static final _total = RegExp(r'^(?:Total dos lançamentos atuais|Lançamentos atuais)\s+(-?[\d.]+,\d{2})$', caseSensitive: false);
+  static final _card = RegExp(r'^Cart[ãa]o\s+\d{4}\.X{4}\.X{4}\.(\d{4})', caseSensitive: false);
+  static final _iof = RegExp(r'^Repasse de IOF em R\$\s*([\d.]+,\d{2})', caseSensitive: false);
+
+  static ParsedStatement parse(String text) {
+    final lines = text.split(RegExp(r'\r?\n')).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    DateTime? due, issued;
+    double? total;
+    String? titularSuffix;
+    for (final l in lines) {
+      final d = _due.firstMatch(l);
+      if (d != null) due ??= _date(d);
+      final e = _issued.firstMatch(l);
+      if (e != null) issued ??= _date(e);
+      final t = _total.firstMatch(l);
+      if (t != null) total ??= parseBrAmount(t.group(1)!);
+      final c = _card.firstMatch(l);
+      if (c != null) titularSuffix ??= c.group(1);
+    }
+    // Referência para descobrir o ano de cada lançamento ("06/10" numa fatura emitida em 25/11/2026 → 2026).
+    final ref = issued ?? due ?? DateTime.now();
+
+    DateTime dateOf(int day, int month) {
+      final d = DateTime(ref.year, month, day);
+      // Nada é lançado depois da emissão: se "passou", é do ano anterior (ex.: 28/12 numa fatura de janeiro).
+      return d.isAfter(ref.add(const Duration(days: 7))) ? DateTime(ref.year - 1, month, day) : d;
+    }
+
+    final items = <StatementItem>[];
+    String? section;
+    String? firstHolder;
+    String? suffix = titularSuffix;
+
+    void add(DateTime date, String desc, double value, {ItemKind? kind}) {
+      final (base, i, n) = splitInstallment(desc);
+      items.add(
+        StatementItem(
+          date: date,
+          description: desc,
+          baseDescription: base,
+          amount: value,
+          installment: i,
+          installments: n,
+          kind: kind ?? _classify(desc, value),
+          cardSuffix: suffix,
+        ),
+      );
+    }
+
+    for (var k = 0; k < lines.length; k++) {
+      final line = lines[k];
+      final lower = line.toLowerCase();
+      if (lower == 'pagamentos efetuados') {
+        section = 'payments';
+        continue;
+      }
+      if (lower.startsWith('lançamentos: compras e saques')) {
+        section = 'purchases';
+        continue;
+      }
+      if (lower.startsWith('lançamentos internacionais')) {
+        section = 'international';
+        continue;
+      }
+      if (lower.startsWith('lançamentos: produtos e serviços')) {
+        section = 'services';
+        continue;
+      }
+      if (lower.startsWith('compras parceladas - próximas faturas') ||
+          lower.startsWith('limites de crédito') ||
+          lower.startsWith('encargos cobrados nesta fatura')) {
+        section = null;
+        continue;
+      }
+      if (section == null) continue;
+
+      // Cabeçalho da tabela: a linha anterior, quando não é o título da seção, é o nome do portador.
+      // O final do cartão impresso na fatura é o do titular; os adicionais ficam sem final.
+      if (lower.startsWith('data estabelecimento') || lower.startsWith('data produtos')) {
+        final prev = k > 0 ? lines[k - 1] : '';
+        if (!prev.toLowerCase().startsWith('lançamentos') && !_item.hasMatch(prev)) {
+          firstHolder ??= prev;
+          suffix = prev == firstHolder ? titularSuffix : null;
+        }
+        continue;
+      }
+
+      if (section == 'international') {
+        final iof = _iof.firstMatch(line);
+        if (iof != null) {
+          add(ref, 'Repasse de IOF (compras internacionais)', parseBrAmount(iof.group(1)!), kind: ItemKind.fee);
+          continue;
+        }
+      }
+
+      final m = _item.firstMatch(line);
+      if (m == null) continue; // categoria/cidade, cotação do dólar, subtotais...
+      final day = int.parse(m.group(1)!), month = int.parse(m.group(2)!);
+      if (month < 1 || month > 12 || day < 1 || day > 31) continue;
+      final desc = m.group(3)!.trim();
+      final value = parseBrAmount(m.group(4)!);
+      add(dateOf(day, month), desc, value, kind: section == 'payments' ? ItemKind.payment : null);
+    }
+
+    if (items.where((i) => i.kind != ItemKind.payment).isEmpty) {
+      throw StatementFormatException('Nenhum lançamento encontrado na fatura do Itaú.');
+    }
+    return ParsedStatement(bank: 'Itaú', items: items, dueDate: due, total: total);
+  }
+
+  static DateTime _date(RegExpMatch m) => DateTime(int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!));
 }
 
 /// Remove bytes antes do cabeçalho "%PDF-" (alguns downloads do Inter vêm com preenchimento de zeros).
