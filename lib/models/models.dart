@@ -67,6 +67,9 @@ class CreditCard {
   /// Se for depois do [dueDay] (ex.: vence dia 2 e paga dia 25), o pagamento cai no mês ANTERIOR
   /// ao do vencimento e a fatura entra nas contas desse mês.
   int? payDay;
+
+  /// Quanto a pessoa se propõe a gastar por fatura (opcional; não é o limite do banco).
+  double? spendLimit;
   int color;
 
   /// Faturas marcadas como pagas (mês em que a fatura sai do caixa, "yyyy-MM").
@@ -79,6 +82,7 @@ class CreditCard {
     required this.dueDay,
     required this.color,
     this.payDay,
+    this.spendLimit,
     Set<String>? paidMonths,
   }) : paidMonths = paidMonths ?? {};
 
@@ -91,6 +95,7 @@ class CreditCard {
         'closingDay': closingDay,
         'dueDay': dueDay,
         if (payDay != null) 'payDay': payDay,
+        if (spendLimit != null) 'spendLimit': spendLimit,
         'color': color,
         'paidMonths': paidMonths.toList(),
       };
@@ -101,6 +106,7 @@ class CreditCard {
         closingDay: j['closingDay'],
         dueDay: j['dueDay'],
         payDay: j['payDay'],
+        spendLimit: (j['spendLimit'] as num?)?.toDouble(),
         color: j['color'],
         paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
       );

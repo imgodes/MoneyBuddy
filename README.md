@@ -38,7 +38,7 @@ A visão geral do mês selecionado:
 - **Para onde vai o dinheiro**: gráfico por categoria.
 - **Próximos vencimentos** dos 7 dias seguintes e contas atrasadas.
 - **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
-- **Faturas do mês**, por cartão (com a data de vencimento e, se você paga antes, a data do pagamento).
+- **Faturas do mês**, por cartão (com a data de vencimento e, se você paga antes, a data do pagamento). Se o cartão tem um **limite de gasto** (opcional), mostra quanto da fatura já foi desse limite, quanto resta ou quanto passou.
 - **Parcelas**: quantas parcelas (compras parceladas e dívidas) caem no mês, quanto da renda elas comprometem, um gráfico de como esse valor cai nos próximos meses e a lista de quando cada uma acaba.
 
 ![Orçamento por categoria e parcelas do mês](docs/screenshots/resumo-categorias.png)
@@ -82,9 +82,12 @@ Botão **Importar fatura** no topo do app:
 - **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
 - **Inter**: PDF da fatura. O vencimento e o total são lidos do documento, e o app confere se a soma dos lançamentos bate com o total. Inclui *Pix no crédito* (à vista e parcelado).
 - **Itaú**: PDF da fatura, com os lançamentos do titular e dos cartões adicionais, compras internacionais (com o repasse de IOF) e *Pix no crédito*. O ano de cada lançamento vem da data de emissão; as parcelas das próximas faturas não são importadas.
+- **Itaú (planilha .xlsx)**: o "Demonstrativo de lançamentos" exportado pelo Itaú, **inclusive da fatura ainda aberta**. Dá para importar várias vezes ao longo do mês e depois a fatura fechada: o que já entrou é reconhecido.
 - Tudo entra em **Sem categoria** para você categorizar depois.
 - Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos vêm desmarcados.
 - Parcelados entram com as parcelas restantes nos meses seguintes. Reimportar a mesma fatura (ou importar a seguinte) não duplica lançamentos.
+- **Mescla com o que já existe**: um lançamento com o mesmo cartão, valor e data (até 3 dias de diferença) que já está no app, lançado à mão ou vindo de outro arquivo da mesma fatura, aparece como *Já lançado*. Ele não vira outro gasto; o que você já tinha só recebe os dados da fatura e mantém a categoria. Se for mesmo outra compra, é só marcar.
+- O que foi importado antes para a mesma fatura e **não aparece mais no arquivo** (compra cancelada, IOF que a planilha mostra por compra e o PDF soma) é listado à parte, para você decidir se exclui.
 
 ### Dívidas
 
@@ -157,7 +160,7 @@ Cada ajuste pode ser editado, ligado e desligado. O resultado mostra a sobra mé
 ![Configurações](docs/screenshots/configuracoes.png)
 
 - **Categorias** personalizáveis por grupo (fixos e variáveis), com cor, orçamento mensal (e ajuste por mês) e ordem arrastável.
-- **Cartões** com dia de fechamento, de vencimento e, opcionalmente, o dia em que você paga.
+- **Cartões** com dia de fechamento e de vencimento e, opcionalmente, o dia em que você paga e um limite de gasto por fatura.
 - **Geral e backup**: inflação usada nos simuladores, ano de nascimento, exportar e restaurar os dados em JSON.
 - **Atualizações**: o app verifica novas versões no GitHub e se atualiza sozinho (ver [Download](#download)).
 
@@ -211,7 +214,7 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
 - `lib/services/self_updater.dart` – download verificado e instalação automática por sistema
 - `lib/services/mac_migration.dart` – cópia única dos dados da antiga sandbox do macOS (até a 1.1)
-- `lib/import/` – leitura das faturas (Nubank CSV, Inter e Itaú PDF) e regras de importação
+- `lib/import/` – leitura das faturas (Nubank CSV, Inter e Itaú PDF, Itaú .xlsx) e regras de importação e mesclagem
 - `packaging/` – scripts dos instaladores (DMG, Inno Setup, .deb)
 - `lib/screens/` – telas
 

@@ -226,6 +226,7 @@ class _CardFormState extends State<CardForm> {
   late final _due = TextEditingController(text: widget.card == null ? '' : '${widget.card!.dueDay}');
   late final _closing = TextEditingController(text: widget.card == null ? '' : '${widget.card!.closingDay}');
   late final _pay = TextEditingController(text: widget.card?.payDay == null ? '' : '${widget.card!.payDay}');
+  late final _limit = TextEditingController(text: moneyInput(widget.card?.spendLimit ?? 0));
   late int _color = widget.card?.color ?? 0xFF820AD1;
   bool _closingTouched = false;
 
@@ -275,6 +276,7 @@ class _CardFormState extends State<CardForm> {
           dueDay: int.parse(_due.text),
           closingDay: int.parse(_closing.text),
           payDay: _pay.text.trim().isEmpty ? null : int.parse(_pay.text),
+          spendLimit: switch (parseMoney(_limit.text)) { final v? when v > 0 => v, _ => null },
           color: _color,
           paidMonths: c?.paidMonths,
         ));
@@ -327,6 +329,13 @@ class _CardFormState extends State<CardForm> {
           },
         ),
         if (example != null) Text(example, style: Theme.of(context).textTheme.bodySmall),
+        MoneyField(
+          controller: _limit,
+          label: 'Limite de gasto por fatura (opcional)',
+          required: false,
+          helper: 'Opcional. Quanto você quer gastar no máximo neste cartão por mês — não é o limite do banco.\n'
+              'O Resumo compara a fatura com esse valor. Deixe vazio para não acompanhar.',
+        ),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final col in _cardColors)
             InkWell(

@@ -245,6 +245,21 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// Gastos que já existiam e foram reconhecidos numa fatura importada: passam a lembrar da chave
+  /// da fatura (reimportar não duplica) e, se não tinham, do mês de vencimento da fatura.
+  void completeFromStatement(Iterable<({String expenseId, String importKey, YearMonth dueMonth})> items) {
+    var changed = false;
+    for (final it in items) {
+      final e = data.expenses.where((x) => x.id == it.expenseId).firstOrNull;
+      if (e == null) continue;
+      e
+        ..importKey = it.importKey
+        ..chargeStart ??= it.dueMonth;
+      changed = true;
+    }
+    if (changed) _changed();
+  }
+
   /// Define a categoria (e o grupo fixo/variável correspondente) de vários gastos.
   void categorize(List<Expense> list, Category c) {
     for (final e in list) {

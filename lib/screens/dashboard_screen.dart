@@ -43,6 +43,14 @@ class DashboardScreen extends StatelessWidget {
     final calc = s.calc;
     final m = calc.month(ym);
     final invoices = calc.cardInvoices(ym);
+    // Cartões com gasto no mês e os que têm limite de gasto (mesmo sem gasto ainda).
+    final invoiceCards = [
+      ...invoices.keys,
+      ...s.data.cards.where((c) => c.spendLimit != null && !invoices.containsKey(c)),
+    ];
+    final limited = invoiceCards.where((c) => c.spendLimit != null).toList();
+    final limitedSpent = limited.fold(0.0, (a, c) => a + (invoices[c] ?? 0));
+    final limitedTotal = limited.fold(0.0, (a, c) => a + c.spendLimit!);
     final health = HealthScore.of(m, calc.portfolioValue(ym));
     final opening = calc.openingBalance(ym);
     final informed = s.data.openingBalances.containsKey(ym.key);
@@ -124,17 +132,11 @@ class DashboardScreen extends StatelessWidget {
         const SizedBox(height: 16),
         SectionCard(
           title: 'Faturas deste mês',
-          child: invoices.isEmpty
+          child: invoiceCards.isEmpty
               ? const Text('Nenhum gasto em cartão neste mês.')
               : Column(children: [
-                  for (final e in invoices.entries)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(backgroundColor: Color(e.key.color), child: const Icon(Icons.credit_card, color: Colors.white, size: 18)),
-                      title: Text(e.key.name),
-                      subtitle: Text(_invoiceDates(e.key, ym)),
-                      trailing: Text(brl(e.value), style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ),
+                  for (final c in invoiceCards) _InvoiceTile(card: c, ym: ym, spent: invoices[c] ?? 0),
+                  if (limited.length > 1) _InvoiceTotal(spent: limitedSpent, limit: limitedTotal),
                 ]),
         ),
         const SizedBox(height: 16),
@@ -485,4 +487,80 @@ String _invoiceDates(CreditCard c, YearMonth ym) {
   final pay = payDateFor(ym, c);
   if (pay == due) return 'Vence dia ${c.dueDay} · fecha dia ${c.closingDay}';
   return 'Vence ${dateBr(due)} · você paga ${dateBr(pay)}';
+}
+
+/// Fatura de um cartão no mês; com limite de gasto, mostra quanto já foi do limite.
+class _InvoiceTile extends StatelessWidget {
+  final CreditCard card;
+  final YearMonth ym;
+  final double spent;
+  const _InvoiceTile({required this.card, required this.ym, required this.spent});
+
+  @override
+  Widget build(BuildContext context) {
+    final limit = card.spendLimit;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: CircleAvatar(backgroundColor: Color(card.color), child: const Icon(Icons.credit_card, color: Colors.white, size: 18)),
+        title: Text(card.name),
+        subtitle: Text(_invoiceDates(card, ym)),
+        trailing: Text(brl(spent), style: const TextStyle(fontWeight: FontWeight.w600)),
+      ),
+      if (limit != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: _LimitBar(spent: spent, limit: limit)),
+    ]);
+  }
+}
+
+class _InvoiceTotal extends StatelessWidget {
+  final double spent;
+  final double limit;
+  const _InvoiceTotal({required this.spent, required this.limit});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Divider(),
+        Text('Cartões com limite', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        _LimitBar(spent: spent, limit: limit),
+      ]);
+}
+
+/// "Gasto x limite": barra (laranja perto do limite, vermelha acima) e quanto resta ou passou.
+class _LimitBar extends StatelessWidget {
+  final double spent;
+  final double limit;
+  const _LimitBar({required this.spent, required this.limit});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final ratio = limit <= 0 ? 1.0 : spent / limit;
+    final color = ratio > 1 ? expenseColor : (ratio >= 0.85 ? debtColor : incomeColor);
+    final over = spent - limit;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: LinearProgressIndicator(
+          value: ratio.clamp(0.0, 1.0),
+          minHeight: 10,
+          color: color,
+          backgroundColor: color.withValues(alpha: 0.15),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(
+          child: Text(
+            'Gastou ${brl(spent)} de ${brl(limit)} (${(ratio * 100).round()}%)',
+            style: t.bodySmall,
+          ),
+        ),
+        Text(
+          over > 0 ? '${brl(over)} acima do limite' : 'restam ${brl(-over)}',
+          style: t.bodySmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+      ]),
+    ]);
+  }
 }

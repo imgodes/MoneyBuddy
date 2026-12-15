@@ -3,7 +3,8 @@
 // Formatos suportados:
 //  - Nubank: CSV "date,title,amount" (exportado pelo app/site).
 //  - Inter: PDF da fatura (o texto é extraído antes e passado para [InterStatementParser]).
-//  - Itaú: PDF da fatura ([ItauStatementParser]).
+//  - Itaú: PDF da fatura ([ItauStatementParser]) e a planilha .xlsx de lançamentos, inclusive da
+//    fatura ainda aberta ([ItauXlsxParser]; a planilha é lida antes por xlsx_reader.dart).
 //
 // Os parsers são puros (sem Flutter/IO) para serem testáveis.
 
@@ -71,7 +72,20 @@ class ParsedStatement {
   /// Total da fatura informado no documento (para conferência).
   final double? total;
 
-  const ParsedStatement({required this.bank, required this.items, this.dueDate, this.total});
+  /// Fatura ainda aberta (parcial): novos lançamentos podem aparecer até o fechamento.
+  final bool isOpen;
+
+  /// Data de fechamento informada no documento.
+  final DateTime? closingDate;
+
+  const ParsedStatement({
+    required this.bank,
+    required this.items,
+    this.dueDate,
+    this.total,
+    this.isOpen = false,
+    this.closingDate,
+  });
 
   YearMonth? get dueMonth => dueDate == null ? null : YearMonth.fromDate(dueDate!);
 }
@@ -515,4 +529,98 @@ List<int> trimPdfPrefix(List<int> bytes) {
     if (ok) return i == 0 ? bytes : bytes.sublist(i);
   }
   throw StatementFormatException('Arquivo não contém um PDF válido.');
+}
+
+// ---------------------------------------------------------------------------
+// Itaú — planilha "Demonstrativo de Lançamentos" (.xlsx)
+
+/// Planilha exportada pelo app/site do Itaú, inclusive da fatura ainda aberta ("Fatura Aberta - Janeiro/2027").
+///
+/// Cabeçalho: Data | Lançamento | Parcelamento | Valor | Titularidade | Nome | Tipo do cartão | Número final.
+///  - Datas como número de série do Excel; valores como número (negativo = pagamento/crédito).
+///  - "Valor da fatura anterior" é o saldo trazido; "PAGAMENTO ..." são pagamentos (inclusive antecipados).
+///  - "Parcela 3 de 10" na coluna Parcelamento; a data é a da compra.
+///  - "IOF INTERNACIONAL - ..." vem por compra (no PDF fechado vem somado em "Repasse de IOF").
+class ItauXlsxParser {
+  static int? _headerRow(List<List<String>> rows) {
+    for (var i = 0; i < rows.length; i++) {
+      final cells = rows[i].map((c) => c.trim().toLowerCase()).toList();
+      if (cells.contains('lançamento') && cells.contains('valor') && cells.contains('data') && cells.contains('parcelamento')) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  static bool looksLike(List<List<String>> rows) => _headerRow(rows) != null;
+
+  static final _parcel = RegExp(r'parcela\s+(\d+)\s+de\s+(\d+)', caseSensitive: false);
+  static final _closing = RegExp(r'fechamento,?\s+em\s+(\d{2})/(\d{2})/(\d{4})', caseSensitive: false);
+  static final _brDate = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$');
+
+  static ParsedStatement parse(List<List<String>> rows) {
+    final h = _headerRow(rows);
+    if (h == null) throw StatementFormatException('Planilha do Itaú não reconhecida.');
+    final header = rows[h].map((c) => c.trim().toLowerCase()).toList();
+    int col(String name) => header.indexOf(name);
+    final cDate = col('data'), cDesc = col('lançamento'), cParcel = col('parcelamento'), cValue = col('valor');
+    final cSuffix = col('número final');
+    String at(List<String> r, int c) => c >= 0 && c < r.length ? r[c].trim() : '';
+
+    DateTime? due, closing;
+    var open = false;
+    for (var i = 0; i < h; i++) {
+      final r = rows[i];
+      for (var c = 0; c < r.length; c++) {
+        final cell = r[c].trim();
+        if (cell.toLowerCase().startsWith('fatura aberta')) open = true;
+        final cm = _closing.firstMatch(cell);
+        if (cm != null) closing ??= DateTime(int.parse(cm[3]!), int.parse(cm[2]!), int.parse(cm[1]!));
+        if (cell.toLowerCase() == 'vencimento' && i + 1 < rows.length) due ??= _date(at(rows[i + 1], c));
+      }
+    }
+
+    final items = <StatementItem>[];
+    for (var i = h + 1; i < rows.length; i++) {
+      final r = rows[i];
+      final desc = at(r, cDesc).replaceAll(RegExp(r'\s+'), ' ');
+      final rawValue = at(r, cValue);
+      if (desc.toLowerCase().startsWith('subtotal') || at(r, cDate).toLowerCase().startsWith('subtotal')) break;
+      if (desc.isEmpty || rawValue.isEmpty) continue;
+      final value = double.tryParse(rawValue) ?? parseBrAmount(rawValue);
+      final lower = desc.toLowerCase();
+      final date = _date(at(r, cDate)) ?? due ?? DateTime.now();
+      final ItemKind kind;
+      if (lower.contains('fatura anterior')) {
+        kind = ItemKind.carriedBalance;
+      } else if (value < 0) {
+        kind = lower.contains('pagamento') ? ItemKind.payment : ItemKind.refund;
+      } else if (lower.startsWith('iof')) {
+        kind = ItemKind.fee;
+      } else {
+        kind = ItemKind.purchase;
+      }
+      final pm = _parcel.firstMatch(at(r, cParcel));
+      final suffix = RegExp(r'(\d{4})$').firstMatch(at(r, cSuffix))?.group(1);
+      items.add(StatementItem(
+        date: date,
+        description: pm == null ? desc : '$desc ${pm[1]!.padLeft(2, '0')}/${pm[2]!.padLeft(2, '0')}',
+        baseDescription: desc,
+        amount: double.parse(value.toStringAsFixed(2)),
+        kind: kind,
+        installment: pm == null ? null : int.parse(pm[1]!),
+        installments: pm == null ? null : int.parse(pm[2]!),
+        cardSuffix: suffix,
+      ));
+    }
+    if (items.isEmpty) throw StatementFormatException('Nenhum lançamento encontrado na planilha do Itaú.');
+    return ParsedStatement(bank: 'Itaú', items: items, dueDate: due, isOpen: open, closingDate: closing);
+  }
+
+  static DateTime? _date(String s) {
+    final n = double.tryParse(s);
+    if (n != null && n > 20000 && n < 80000) return DateTime(1899, 12, 30).add(Duration(days: n.floor()));
+    final m = _brDate.firstMatch(s);
+    return m == null ? null : DateTime(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+  }
 }

@@ -4,10 +4,21 @@ import 'dart:typed_data';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'statement_parser.dart';
+import 'xlsx_reader.dart';
 
-/// Lê um arquivo de fatura (CSV ou PDF) e detecta o banco.
+/// Lê um arquivo de fatura (CSV, PDF ou planilha .xlsx) e detecta o banco.
 Future<ParsedStatement> readStatement(String fileName, Uint8List bytes) async {
   final lower = fileName.toLowerCase();
+  if (lower.endsWith('.xlsx') || looksLikeZip(bytes)) {
+    final List<List<String>> rows;
+    try {
+      rows = readXlsxRows(bytes);
+    } on FormatException catch (e) {
+      throw StatementFormatException('Não deu para ler a planilha: ${e.message}.');
+    }
+    if (ItauXlsxParser.looksLike(rows)) return ItauXlsxParser.parse(rows);
+    throw StatementFormatException('Planilha não reconhecida. Suportado: lançamentos do Itaú (.xlsx).');
+  }
   final isPdf = lower.endsWith('.pdf') || _containsPdfSignature(bytes);
 
   if (!isPdf) {

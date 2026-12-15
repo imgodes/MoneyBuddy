@@ -46,12 +46,10 @@ class _HomeShellState extends State<HomeShell> {
   void _go(int i) => setState(() => _index = i);
 
   Future<void> _openImport() async {
-    final n = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => const ImportScreen()));
-    if (!mounted || n == null || n == 0) return;
+    final msg = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const ImportScreen()));
+    if (!mounted || msg == null) return;
     setState(() => _index = 2);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('$n lançamento(s) importado(s) em "Sem categoria". Toque em cada um para categorizar.'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   void _openSettings() =>
