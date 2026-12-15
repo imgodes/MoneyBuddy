@@ -7,10 +7,12 @@ import 'package:provider/provider.dart';
 import '../data/app_state.dart';
 import '../logic/agenda.dart';
 import '../logic/finance.dart';
+import '../logic/installments.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'dashboard_cards.dart';
 
 Future<void> _editOpening(BuildContext context, AppState s, YearMonth ym, double? current, bool informed) async {
   final v = await askMoney(
@@ -43,6 +45,9 @@ class DashboardScreen extends StatelessWidget {
     final opening = calc.openingBalance(ym);
     final informed = s.data.openingBalances.containsKey(ym.key);
     final base = opening ?? 0;
+    final installments = calc.installmentSummary(ym);
+    final horizon = installments.lastMonth == null ? 6 : (installments.lastMonth!.diff(ym) + 1).clamp(6, 12);
+    final timeline = calc.installmentTimeline(ym, horizon);
 
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 900;
@@ -90,11 +95,13 @@ class DashboardScreen extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 16),
+        BudgetSummaryCard(summary: m),
+        const SizedBox(height: 16),
         SectionCard(
           title: 'Orçado x Real',
           child: Column(children: [
             _GroupRow('Gastos Fixos', Icons.home_outlined, m.fixed.actual, m.fixed.budget, brandColor, () => onNavigate(2)),
-            _GroupRow('Gastos Variáveis', Icons.shopping_bag_outlined, m.variable.actual, m.variable.budget, const Color(0xFF8E6BBF),
+            _GroupRow('Gastos Variáveis', Icons.shopping_bag_outlined, m.variable.actual, m.variable.budget, variableColor,
                 () => onNavigate(2)),
             _GroupRow('Dívidas', Icons.credit_score, m.debtActual, m.debtPlanned, debtColor, () => onNavigate(3)),
             _GroupRow('Investimentos', Icons.trending_up, m.investActual, m.investPlanned, investColor, () => onNavigate(4),
@@ -126,6 +133,8 @@ class DashboardScreen extends StatelessWidget {
                     ),
                 ]),
         ),
+        const SizedBox(height: 16),
+        InstallmentsCard(summary: installments, timeline: timeline),
       ];
 
       return SingleChildScrollView(

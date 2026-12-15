@@ -323,6 +323,8 @@ void main() {
   testWidgets('telas do README', (tester) async {
     await start(tester);
     await _shot(tester, 'resumo');
+    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Parcelas').first), alignment: 0));
+    await _shot(tester, 'resumo-parcelas');
 
     await _go(tester, 'Vencimentos');
     await _shot(tester, 'vencimentos');

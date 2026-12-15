@@ -32,11 +32,15 @@ A visão geral do mês selecionado:
 - **Receitas, gastos, dívidas e investido no mês**, cada um comparado com o orçado ou a meta.
 - **Saldo inicial**: quanto havia na conta no início do mês (toque no card para informar). Os meses seguintes são calculados sozinhos a partir dele.
 - **Saldo previsto**: saldo inicial + receitas − tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria). Embaixo, o **real até agora**, que deve bater com o saldo da conta.
+- **Resumo do orçamento**: como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra, e um gráfico de orçado x real por grupo.
 - **Orçado x Real** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta.
 - **Para onde vai o dinheiro**: gráfico por categoria.
 - **Próximos vencimentos** dos 7 dias seguintes e contas atrasadas.
 - **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
 - **Faturas que vencem no mês**, por cartão.
+- **Parcelas**: quantas parcelas (compras parceladas e dívidas) caem no mês, quanto da renda elas comprometem, um gráfico de como esse valor cai nos próximos meses e a lista de quando cada uma acaba.
+
+![Parcelas do mês](docs/screenshots/resumo-parcelas.png)
 
 Também tem tema escuro, que acompanha o sistema:
 
@@ -181,6 +185,7 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/logic/billing.dart` – regra do cartão (mês de cobrança) e parcelas
 - `lib/logic/finance.dart` – resumo mensal, projeção e matemática de investimentos
 - `lib/logic/plans.dart` – planos de compra: caixinha, abatimento das parcelas e comparação de cenários
+- `lib/logic/installments.dart` – parcelas do mês: peso na renda, linha do tempo e quando cada uma acaba
 - `lib/data/app_state.dart` – estado global e persistência
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
 - `lib/services/self_updater.dart` – download verificado e instalação automática por sistema
