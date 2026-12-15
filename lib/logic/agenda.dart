@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../utils/format.dart';
 import '../utils/month.dart';
 import 'billing.dart';
 import 'finance.dart';
@@ -83,11 +84,13 @@ List<DueItem> dueItems(FinanceCalculator calc, YearMonth ym) {
 
   for (final entry in calc.cardInvoices(ym).entries) {
     final card = entry.key;
+    final due = dueDateFor(ym, card);
+    final pay = payDateFor(ym, card);
     out.add(DueItem(
       kind: DueKind.invoice,
-      date: dueDateFor(ym, card),
+      date: pay,
       title: 'Fatura ${card.name}',
-      subtitle: 'Cartão de crédito',
+      subtitle: pay == due ? 'Cartão de crédito' : 'Cartão de crédito · vence ${dateBr(due)}, você paga antes',
       amount: entry.value,
       paid: card.paidMonths.contains(ym.key),
       source: card,

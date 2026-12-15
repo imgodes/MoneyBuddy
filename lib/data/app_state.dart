@@ -185,7 +185,17 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  void upsertCard(CreditCard c) => _upsert(data.cards, c, (e) => e.id);
+  void upsertCard(CreditCard c) {
+    // As faturas pagas são guardadas pelo mês em que saem do caixa: se o cartão passou a ser pago
+    // no mês anterior ao vencimento (ou deixou de ser), as marcações acompanham a mudança.
+    final old = data.cards.where((e) => e.id == c.id).firstOrNull;
+    if (old != null && old.paysMonthBefore != c.paysMonthBefore) {
+      final shift = c.paysMonthBefore ? -1 : 1;
+      c.paidMonths = {for (final k in c.paidMonths) YearMonth.parse(k).add(shift).key};
+    }
+    _upsert(data.cards, c, (e) => e.id);
+  }
+
   void deleteCard(String id) {
     data.cards.removeWhere((e) => e.id == id);
     for (final e in data.expenses) {

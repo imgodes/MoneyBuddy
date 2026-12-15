@@ -202,7 +202,7 @@ class _CardsTab extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(backgroundColor: Color(c.color), child: const Icon(Icons.credit_card, color: Colors.white, size: 18)),
               title: Text(c.name),
-              subtitle: Text('Fecha dia ${c.closingDay} · vence dia ${c.dueDay}'),
+              subtitle: Text(cardDatesLabel(c)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showFormSheet(context, CardForm(card: c)),
             ),
@@ -225,6 +225,7 @@ class _CardFormState extends State<CardForm> {
   late final _name = TextEditingController(text: widget.card?.name ?? '');
   late final _due = TextEditingController(text: widget.card == null ? '' : '${widget.card!.dueDay}');
   late final _closing = TextEditingController(text: widget.card == null ? '' : '${widget.card!.closingDay}');
+  late final _pay = TextEditingController(text: widget.card?.payDay == null ? '' : '${widget.card!.payDay}');
   late int _color = widget.card?.color ?? 0xFF820AD1;
   bool _closingTouched = false;
 
@@ -242,8 +243,17 @@ class _CardFormState extends State<CardForm> {
       final now = DateTime.now();
       final before = DateTime(now.year, now.month, (closing - 1).clamp(1, 28));
       final after = DateTime(now.year, now.month, closing.clamp(1, 28));
+      final pay = int.tryParse(_pay.text);
+      if (pay != null && pay >= 1 && pay <= 31 && payDayProblem(closingDay: closing, dueDay: due, payDay: pay) == null) {
+        tmp.payDay = pay;
+      }
       example = 'Ex.: compra em ${dateBr(before)} → paga em ${chargeMonth(before, tmp).label}; '
           'compra em ${dateBr(after)} → paga em ${chargeMonth(after, tmp).label}.';
+      if (tmp.paysMonthBefore) {
+        final ym = chargeMonth(before, tmp);
+        example += '\nA fatura que vence em ${dateBr(dueDateFor(ym, tmp))} é paga em ${dateBr(payDateFor(ym, tmp))} '
+            'e entra nas contas de ${ym.label}.';
+      }
     }
     return FormScaffold(
       title: c == null ? 'Novo cartão' : 'Editar cartão',
@@ -264,6 +274,7 @@ class _CardFormState extends State<CardForm> {
           name: _name.text.trim(),
           dueDay: int.parse(_due.text),
           closingDay: int.parse(_closing.text),
+          payDay: _pay.text.trim().isEmpty ? null : int.parse(_pay.text),
           color: _color,
           paidMonths: c?.paidMonths,
         ));
@@ -292,6 +303,28 @@ class _CardFormState extends State<CardForm> {
           max: 31,
           helper: 'Normalmente ~7 dias antes do vencimento (veja na fatura: "melhor dia de compra")',
           onChanged: (_) => setState(() => _closingTouched = true),
+        ),
+        TextFormField(
+          controller: _pay,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(
+            labelText: 'Dia em que você paga (opcional)',
+            hintText: 'Deixe vazio se paga no vencimento',
+            helperText: 'Paga antes de vencer? Ex.: vence dia 2 e você paga dia 25, quando recebe:\n'
+                'a fatura sai das contas do mês do pagamento, não do mês do vencimento.',
+            helperMaxLines: 3,
+          ),
+          onChanged: (_) => setState(() {}),
+          validator: (v) {
+            final t = v?.trim() ?? '';
+            if (t.isEmpty) return null;
+            final p = int.tryParse(t);
+            if (p == null || p < 1 || p > 31) return 'Entre 1 e 31';
+            final due = int.tryParse(_due.text), closing = int.tryParse(_closing.text);
+            if (due == null || closing == null) return null;
+            return payDayProblem(closingDay: closing, dueDay: due, payDay: p);
+          },
         ),
         if (example != null) Text(example, style: Theme.of(context).textTheme.bodySmall),
         Wrap(spacing: 8, runSpacing: 8, children: [

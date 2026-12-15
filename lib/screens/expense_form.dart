@@ -85,6 +85,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     final b = StringBuffer();
     if (card != null) {
       b.write('Entra na fatura ${card.name} que vence em ${dateBr(dueDateFor(first, card))}');
+      if (card.paysMonthBefore) b.write(' (você paga em ${dateBr(payDateFor(first, card))}, então conta em ${first.label})');
     } else {
       b.write('Sai do caixa em ${first.label}');
     }

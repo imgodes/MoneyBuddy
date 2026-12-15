@@ -62,9 +62,14 @@ class CreditCard {
 
   /// Dia de vencimento da fatura.
   int dueDay;
+
+  /// Dia em que a pessoa paga a fatura, quando paga antes do vencimento (null = paga no vencimento).
+  /// Se for depois do [dueDay] (ex.: vence dia 2 e paga dia 25), o pagamento cai no mês ANTERIOR
+  /// ao do vencimento e a fatura entra nas contas desse mês.
+  int? payDay;
   int color;
 
-  /// Faturas marcadas como pagas (mês de vencimento "yyyy-MM").
+  /// Faturas marcadas como pagas (mês em que a fatura sai do caixa, "yyyy-MM").
   Set<String> paidMonths;
 
   CreditCard({
@@ -73,14 +78,19 @@ class CreditCard {
     required this.closingDay,
     required this.dueDay,
     required this.color,
+    this.payDay,
     Set<String>? paidMonths,
   }) : paidMonths = paidMonths ?? {};
+
+  /// Paga no mês anterior ao do vencimento.
+  bool get paysMonthBefore => payDay != null && payDay! > dueDay;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'closingDay': closingDay,
         'dueDay': dueDay,
+        if (payDay != null) 'payDay': payDay,
         'color': color,
         'paidMonths': paidMonths.toList(),
       };
@@ -90,6 +100,7 @@ class CreditCard {
         name: j['name'],
         closingDay: j['closingDay'],
         dueDay: j['dueDay'],
+        payDay: j['payDay'],
         color: j['color'],
         paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
       );
@@ -186,7 +197,8 @@ class Expense {
   Set<String> paidMonths;
   String notes;
 
-  /// Mês de cobrança da 1ª parcela definido explicitamente (ex.: importado da fatura).
+  /// Mês de VENCIMENTO da fatura da 1ª parcela definido explicitamente (ex.: importado da fatura).
+  /// Se o cartão é pago antes do vencimento, o gasto sai do caixa no mês anterior (ver billing.dart).
   /// Quando nulo, é calculado a partir da [date] e do cartão.
   YearMonth? chargeStart;
 

@@ -38,7 +38,7 @@ A visão geral do mês selecionado:
 - **Para onde vai o dinheiro**: gráfico por categoria.
 - **Próximos vencimentos** dos 7 dias seguintes e contas atrasadas.
 - **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
-- **Faturas que vencem no mês**, por cartão.
+- **Faturas do mês**, por cartão (com a data de vencimento e, se você paga antes, a data do pagamento).
 - **Parcelas**: quantas parcelas (compras parceladas e dívidas) caem no mês, quanto da renda elas comprometem, um gráfico de como esse valor cai nos próximos meses e a lista de quando cada uma acaba.
 
 ![Orçamento por categoria e parcelas do mês](docs/screenshots/resumo-categorias.png)
@@ -56,7 +56,7 @@ Também tem tema escuro, que acompanha o sistema:
 Agenda do mês para não esquecer nenhuma conta (e para quem divide as contas da casa acompanhar):
 
 - **Calendário** com o total a pagar em cada dia e um ponto colorido por status: atrasado, vence em breve, a pagar, pago e receita.
-- **Lista por dia** com contas fixas, parcelas de boletos, **faturas de cartão** (no dia do vencimento) e **parcelas de dívidas**, além dos recebimentos (no dia em que o salário cai).
+- **Lista por dia** com contas fixas, parcelas de boletos, **faturas de cartão** (no dia do vencimento, ou no dia em que você paga, se paga antes) e **parcelas de dívidas**, além dos recebimentos (no dia em que o salário cai).
 - Marque como **pago** ou **recebido** com um clique. Clique num dia do calendário para ver só aquele dia.
 - Filtros **Tudo**, **Só contas** e **Pendentes**, e totais de *a pagar*, *já pago*, *atrasado* e *a receber*.
 
@@ -70,6 +70,7 @@ Receitas, gastos fixos e gastos variáveis do mês, organizados por **categoria*
 - **Gastos fixos**: recorrentes todo mês (com data de fim opcional), com dia de vencimento e marcação de pago.
 - **Gastos variáveis**: à vista ou parcelados, mostrando "parcela 3/10 · faltam 7". Dá para cadastrar um parcelamento que já está em andamento.
 - **Cartões de crédito**: cada cartão tem dia de fechamento e de vencimento. A compra entra no **mês em que a fatura vence**; compras a partir do fechamento vão para a fatura seguinte.
+  - **Paga a fatura antes de vencer?** Informe o *dia em que você paga* no cartão. Ex.: vence dia 2 e você paga dia 25, quando recebe: a fatura que vence em 02/12 sai das contas de **novembro**, e não de dezembro.
 - **Sem categoria**: o que veio da importação de faturas aparece destacado no topo. Clique para escolher a categoria, e aplique a mesma categoria a todos com a mesma descrição.
 
 ### Importar fatura
@@ -156,7 +157,7 @@ Cada ajuste pode ser editado, ligado e desligado. O resultado mostra a sobra mé
 ![Configurações](docs/screenshots/configuracoes.png)
 
 - **Categorias** personalizáveis por grupo (fixos e variáveis), com cor, orçamento mensal (e ajuste por mês) e ordem arrastável.
-- **Cartões** com dia de fechamento e de vencimento.
+- **Cartões** com dia de fechamento, de vencimento e, opcionalmente, o dia em que você paga.
 - **Geral e backup**: inflação usada nos simuladores, ano de nascimento, exportar e restaurar os dados em JSON.
 - **Atualizações**: o app verifica novas versões no GitHub e se atualiza sozinho (ver [Download](#download)).
 

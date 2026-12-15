@@ -13,7 +13,7 @@ class ImportCandidate {
   final String key;
   final ImportStatus status;
 
-  /// Mês de cobrança da parcela 1 (fatura atual - (parcela - 1)).
+  /// Mês de VENCIMENTO da fatura da parcela 1 (fatura atual - (parcela - 1)).
   final YearMonth firstCharge;
   bool selected;
 
@@ -136,7 +136,7 @@ PurchasePlan? matchPlan({
       if (cardId != null && e.cardId != null && e.cardId != cardId) continue;
       if ((e.amount - item.amount).abs() > math.max(1.0, e.amount * 0.02)) continue;
       final card = cards.where((c) => c.id == e.cardId).firstOrNull;
-      if (firstChargeMonth(e, card).diff(firstCharge).abs() > 1) continue;
+      if (firstDueMonth(e, card).diff(firstCharge).abs() > 1) continue;
       return p;
     } else {
       if (p.installments != n) continue;
@@ -197,7 +197,7 @@ YearMonth guessInvoiceMonth(ParsedStatement s, {String? fileName, CreditCard? ca
   }
   if (card != null && s.items.isNotEmpty) {
     final last = s.items.map((i) => i.date).reduce((a, b) => a.isAfter(b) ? a : b);
-    return chargeMonth(last, card);
+    return dueMonthOf(last, card);
   }
   return fallback;
 }

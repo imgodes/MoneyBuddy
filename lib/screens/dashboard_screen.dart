@@ -9,6 +9,8 @@ import '../logic/agenda.dart';
 import '../logic/finance.dart';
 import '../logic/installments.dart';
 import '../theme.dart';
+import '../logic/billing.dart';
+import '../models/models.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
@@ -121,7 +123,7 @@ class DashboardScreen extends StatelessWidget {
         SectionCard(child: _HealthCard(health: health)),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Faturas que vencem neste mês',
+          title: 'Faturas deste mês',
           child: invoices.isEmpty
               ? const Text('Nenhum gasto em cartão neste mês.')
               : Column(children: [
@@ -130,7 +132,7 @@ class DashboardScreen extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(backgroundColor: Color(e.key.color), child: const Icon(Icons.credit_card, color: Colors.white, size: 18)),
                       title: Text(e.key.name),
-                      subtitle: Text('Vence dia ${e.key.dueDay} · fecha dia ${e.key.closingDay}'),
+                      subtitle: Text(_invoiceDates(e.key, ym)),
                       trailing: Text(brl(e.value), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                 ]),
@@ -475,4 +477,12 @@ class _UpcomingCard extends StatelessWidget {
             ]),
     );
   }
+}
+
+/// "Vence 02/12 · você paga 25/11" (ou "Vence dia 10 · fecha dia 3" quando paga no vencimento).
+String _invoiceDates(CreditCard c, YearMonth ym) {
+  final due = dueDateFor(ym, c);
+  final pay = payDateFor(ym, c);
+  if (pay == due) return 'Vence dia ${c.dueDay} · fecha dia ${c.closingDay}';
+  return 'Vence ${dateBr(due)} · você paga ${dateBr(pay)}';
 }
