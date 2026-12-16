@@ -25,6 +25,7 @@ void main() {
     final s = AppState();
     await s.load();
     s.finishOnboarding(); // pula o assistente inicial
+    s.data.settings.toursSeen.add('inicio'); // sem o tour do Início (os balões continuam ligados)
     return s;
   }
 
@@ -62,6 +63,7 @@ void main() {
   Future<void> open(WidgetTester tester, AppState s) async {
     tester.view.physicalSize = const Size(1400, 1100);
     tester.view.devicePixelRatio = 1;
+    s.data.settings.toursSeen.add('inicio'); // sem o tour do Início
     await tester.pumpWidget(
       MultiProvider(
         providers: [

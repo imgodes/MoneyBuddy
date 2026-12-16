@@ -9,6 +9,7 @@ import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'scenario_tab.dart';
+import 'tour.dart';
 
 /// Título e subtítulo de Dívidas no cabeçalho da janela larga.
 const debtsHeader = ('Dívidas', 'Quanto falta e quando você fica livre');
@@ -80,7 +81,7 @@ class DebtsScreen extends StatelessWidget {
                     ),
                   )
                 else
-                  _Overview(active: active, ym: ym),
+                  KeyedSubtree(key: TourKeys.debtsOverview, child: _Overview(active: active, ym: ym)),
                 const SizedBox(height: 12),
                 if (active.isNotEmpty)
                   LayoutBuilder(

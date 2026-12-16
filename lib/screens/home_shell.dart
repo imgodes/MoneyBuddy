@@ -18,6 +18,7 @@ import 'onboarding_screen.dart' show leaveExample;
 import 'plans_screen.dart';
 import 'projection_screen.dart';
 import 'settings_screen.dart';
+import 'tour.dart';
 
 class _Dest {
   final String label;
@@ -56,6 +57,51 @@ class _HomeShellState extends State<HomeShell> {
 
   void _go(int i) => setState(() => _index = i);
 
+  /// Tour de balões aberto: id da tela e passos.
+  (String, List<TourStep>)? _tour;
+
+  /// Abre o tour da tela atual na primeira visita (ou sempre, com [force] = "Como usar esta tela").
+  void _maybeStartTour({bool force = false}) {
+    if (!mounted || _tour != null || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    final settings = context.read<AppState>().data.settings;
+    final (id, all) = tours[_index];
+    if (!force && (settings.tipsOff || settings.toursSeen.contains(id))) return;
+    final steps = all.where((st) => st.target.currentContext != null).toList();
+    if (steps.isEmpty) {
+      if (force) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Cadastre algo nesta tela para ver como ela funciona.')));
+      }
+      return;
+    }
+    setState(() => _tour = (id, steps));
+  }
+
+  void _endTour(String id) {
+    final s = context.read<AppState>();
+    final first = s.data.settings.toursSeen.isEmpty;
+    s.markTourSeen(id);
+    setState(() => _tour = null);
+    if (first) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Pronto. Para ver de novo, use "Como usar esta tela" ou Configurações › Rever o tour.'),
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    context.watch<AppState>();
+    // Depois de desenhar a tela (os alvos dos balões precisam existir).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartTour());
+    final tour = _tour;
+    return Stack(children: [
+      _shell(context),
+      if (tour != null)
+        Positioned.fill(child: TourLayer(key: ValueKey(tour.$1), steps: tour.$2, onDone: (_) => _endTour(tour.$1))),
+    ]);
+  }
+
   Future<void> _openImport() async {
     final msg = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const ImportScreen()));
     if (!mounted || msg == null) return;
@@ -68,8 +114,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _newEntry() => showFormSheet(context, const QuickEntryForm());
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _shell(BuildContext context) {
     final s = context.watch<AppState>();
     final width = MediaQuery.sizeOf(context).width;
     final d = _dests[_index];
@@ -119,7 +164,12 @@ class _HomeShellState extends State<HomeShell> {
                         Text(subtitle, style: t.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ]),
                   ),
-                  if (d.showMonth) const MonthSelector(),
+                  TextButton.icon(
+                    onPressed: () => _maybeStartTour(force: true),
+                    icon: const Icon(Icons.help_outline, size: 18),
+                    label: const Text('Como usar esta tela'),
+                  ),
+                  if (d.showMonth) ...[const SizedBox(width: 8), const MonthSelector()],
                 ]),
               ),
               Expanded(child: pages),
@@ -145,6 +195,11 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         title: Text(d.label),
         actions: [
+          IconButton(
+            onPressed: () => _maybeStartTour(force: true),
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Como usar esta tela',
+          ),
           IconButton(onPressed: _openImport, icon: const Icon(Icons.upload_file), tooltip: 'Importar fatura'),
           IconButton(onPressed: _openSettings, icon: const Icon(Icons.settings_outlined), tooltip: 'Configurações'),
         ],

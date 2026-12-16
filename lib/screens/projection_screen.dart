@@ -16,6 +16,7 @@ import 'expense_form.dart';
 import 'opening_balance.dart';
 import 'scenario_tab.dart';
 import 'simulator_screen.dart';
+import 'tour.dart';
 
 /// Título e subtítulo de Futuro no cabeçalho da janela larga.
 const futureHeader = ('Futuro', 'Para onde o seu dinheiro está indo, e o que dá para mudar');
@@ -40,9 +41,12 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
     final cmp = compareScenario(s.data, s.scenario, from, _months);
     final events = s.calc.endingEvents(from, _months);
 
-    final projection = _ProjectionCard(rows: cmp.base, months: _months, onMonths: (m) => setState(() => _months = m));
+    final projection = KeyedSubtree(
+      key: TourKeys.futureProjection,
+      child: _ProjectionCard(rows: cmp.base, months: _months, onMonths: (m) => setState(() => _months = m)),
+    );
     final relief = _ReliefCard(events: events);
-    final whatIf = _WhatIfCard(cmp: cmp, today: from);
+    final whatIf = KeyedSubtree(key: TourKeys.futureWhatIf, child: _WhatIfCard(cmp: cmp, today: from));
     final independence = _LinkCard(
       icon: Icons.beach_access_outlined,
       title: 'Independência financeira',

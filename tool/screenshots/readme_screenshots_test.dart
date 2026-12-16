@@ -121,6 +121,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'money_buddy_data_v1': jsonEncode(demoData().toJson())});
     final state = AppState();
     await state.load();
+    state.updateFirstSteps(tipsOff: true); // sem balões do tour nas imagens
     // Ajusta o aporte das caixinhas e registra a compra do sofá (metade paga pela caixinha).
     for (final p in [...state.data.plans]) {
       state.upsertPlan(p);

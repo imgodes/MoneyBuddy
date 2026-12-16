@@ -14,6 +14,7 @@ import 'dashboard_cards.dart' show variableColor;
 import 'expense_form.dart';
 import 'import_screen.dart';
 import 'quick_entry.dart';
+import 'tour.dart';
 
 /// Título e subtítulo de Lançamentos no cabeçalho da janela larga.
 (String, String) entriesHeader(YearMonth ym) =>
@@ -211,9 +212,9 @@ class _EntriesScreenState extends State<EntriesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _TabCards(month: m, selected: _tab, onSelect: _setTab),
+                KeyedSubtree(key: TourKeys.entriesTabs, child: _TabCards(month: m, selected: _tab, onSelect: _setTab)),
                 const SizedBox(height: 16),
-                toolbar,
+                KeyedSubtree(key: TourKeys.entriesToolbar, child: toolbar),
                 const SizedBox(height: 12),
                 if (_tab != 0 && query.isEmpty && _noExpenses(m))
                   Padding(

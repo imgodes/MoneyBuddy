@@ -633,6 +633,9 @@ class Settings {
   /// Balões de ajuda das telas desligados.
   bool tipsOff;
 
+  /// Telas cujo tour de balões já foi visto (ou pulado).
+  Set<String> toursSeen;
+
   /// Assistente inicial concluído ou deixado para depois (não aparece de novo).
   bool onboardingDone;
 
@@ -647,10 +650,12 @@ class Settings {
     this.firstStepsDone = false,
     this.firstStepsHidden = false,
     Set<String>? firstStepsChecked,
+    Set<String>? toursSeen,
     this.tipsOff = false,
     this.onboardingDone = false,
     this.exampleData = false,
-  }) : firstStepsChecked = firstStepsChecked ?? {};
+  })  : firstStepsChecked = firstStepsChecked ?? {},
+        toursSeen = toursSeen ?? {};
 
   Map<String, dynamic> toJson() => {
         'inflationRate': inflationRate,
@@ -660,6 +665,7 @@ class Settings {
         if (firstStepsDone) 'firstStepsDone': true,
         if (firstStepsHidden) 'firstStepsHidden': true,
         if (firstStepsChecked.isNotEmpty) 'firstStepsChecked': firstStepsChecked.toList()..sort(),
+        if (toursSeen.isNotEmpty) 'toursSeen': toursSeen.toList()..sort(),
         if (tipsOff) 'tipsOff': true,
         if (onboardingDone) 'onboardingDone': true,
         if (exampleData) 'exampleData': true,
@@ -673,6 +679,7 @@ class Settings {
         firstStepsDone: j?['firstStepsDone'] == true,
         firstStepsHidden: j?['firstStepsHidden'] == true,
         firstStepsChecked: ((j?['firstStepsChecked'] as List?) ?? []).whereType<String>().toSet(),
+        toursSeen: ((j?['toursSeen'] as List?) ?? []).whereType<String>().toSet(),
         tipsOff: j?['tipsOff'] == true,
         onboardingDone: j?['onboardingDone'] == true,
         exampleData: j?['exampleData'] == true,

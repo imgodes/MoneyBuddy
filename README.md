@@ -178,7 +178,7 @@ Uma página só, com um menu lateral para pular entre as seções (em janela est
 
 - **Categorias e orçamento**: o orçamento mensal de cada categoria se edita **direto na lista** (os meses com valor próprio continuam como estão). Mostra o total por grupo e quanto da renda sobra para dívidas e investimentos. Categorias personalizáveis por grupo, com cor e ordem arrastável; *Compras planejadas* vem dos seus planos.
 - **Cartões** com dia de fechamento e de vencimento e, opcionalmente, o dia em que você paga e um limite de gasto por fatura, com quanto a fatura do mês já usou.
-- **Aparência e dados**: tema **Sistema, Claro ou Escuro**, a lista **Primeiros passos** do Início, inflação usada nos simuladores, backup (copiar e restaurar o JSON, com a data do último) e apagar todos os dados.
+- **Aparência e dados**: tema **Sistema, Claro ou Escuro**, a lista **Primeiros passos** do Início, os **balões de ajuda** (ligar, desligar e rever o tour de cada tela; "Como usar esta tela" abre a qualquer hora), inflação usada nos simuladores, backup (copiar e restaurar o JSON, com a data do último) e apagar todos os dados.
 - **Atualizações**: o app verifica novas versões no GitHub e se atualiza sozinho (ver [Download](#download)).
 
 Os dados ficam salvos **só no seu computador** (shared_preferences); nada é enviado para servidores.

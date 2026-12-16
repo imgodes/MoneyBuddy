@@ -11,6 +11,7 @@ import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'expense_form.dart';
 import 'import_screen.dart';
+import 'tour.dart';
 
 /// Título e subtítulo da Agenda no cabeçalho da janela larga.
 const agendaHeader = ('Agenda de contas', 'Ordenada pelo que precisa de atenção primeiro');
@@ -49,6 +50,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     final toReceive = all.where((i) => i.isIncome && !i.paid).toList();
     String count(int n, String one, String many) => n == 1 ? '1 $one' : '$n $many';
     final summary = TileGrid(
+      key: TourKeys.agendaSummary,
       minTileWidth: 200,
       children: [
         StatTile(
@@ -100,6 +102,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
+              key: TourKeys.agendaFilters,
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -153,6 +156,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     );
 
     final calendar = SectionCard(
+      key: TourKeys.agendaCalendar,
       title: '${_monthName(ym)} num relance',
       child: _MonthCalendar(
         month: ym,

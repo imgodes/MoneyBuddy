@@ -18,6 +18,7 @@ import '../widgets/common.dart';
 import 'dashboard_cards.dart';
 import 'first_steps_card.dart';
 import 'opening_balance.dart';
+import 'tour.dart';
 
 class DashboardScreen extends StatelessWidget {
   final ValueChanged<int> onNavigate;
@@ -47,8 +48,10 @@ class DashboardScreen extends StatelessWidget {
     final timeline = calc.installmentTimeline(ym, horizon);
     void showPending() => showDialog<void>(context: context, builder: (_) => _PendingDialog(ym: ym));
 
-    final free = _FreeToSpendCard(summary: m, ym: ym, onExplain: showPending);
-    final flow = _FlowCard(
+    final free = KeyedSubtree(key: TourKeys.homeFree, child: _FreeToSpendCard(summary: m, ym: ym, onExplain: showPending));
+    final flow = KeyedSubtree(
+      key: TourKeys.homeFlow,
+      child: _FlowCard(
       summary: m,
       base: base,
       openingSubtitle: opening == null
@@ -58,8 +61,9 @@ class DashboardScreen extends StatelessWidget {
               : 'Calculado do mês anterior',
       onEditOpening: () => editOpeningBalance(context, s, ym),
       onExplain: showPending,
+      ),
     );
-    final needs = _NeedsYouCard(summary: m, ym: ym, onNavigate: onNavigate);
+    final needs = KeyedSubtree(key: TourKeys.homeNeeds, child: _NeedsYouCard(summary: m, ym: ym, onNavigate: onNavigate));
     final healthCard = SectionCard(child: _HealthCard(health: health));
     final budget = _GroupBudgetCard(summary: m, onNavigate: onNavigate);
     final invoicesCard = SectionCard(

@@ -19,6 +19,7 @@ void main() {
     final state = AppState();
     await state.load();
     state.finishOnboarding(); // pula o assistente inicial
+    state.updateFirstSteps(tipsOff: true); // e os balões do tour
 
     await tester.pumpWidget(MultiProvider(
       providers: [

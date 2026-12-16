@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'tour.dart';
 
 String _period(YearMonth? a, YearMonth? b) {
   if (a == null) return '—';
@@ -153,7 +154,10 @@ class _PlansScreenState extends State<PlansScreen> {
                   ),
                   const SizedBox(height: 12),
                   if (open != null) ...[
-                    _PlanCard(o: open, ym: ym, open: true, onToggle: () => _toggle(open.plan.id)),
+                    KeyedSubtree(
+                      key: TourKeys.plansOpen,
+                      child: _PlanCard(o: open, ym: ym, open: true, onToggle: () => _toggle(open.plan.id)),
+                    ),
                     const SizedBox(height: 12),
                   ],
                   if (others.isNotEmpty)

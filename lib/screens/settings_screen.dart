@@ -863,6 +863,21 @@ class _GeneralSection extends StatelessWidget {
           ],
         ),
         _SettingRow(
+          title: 'Balões de ajuda',
+          subtitle: const Text('Explicam cada tela na primeira visita. "Como usar esta tela" abre de novo a qualquer hora.'),
+          actions: [
+            Switch(value: !st.tipsOff, onChanged: (v) => s.updateFirstSteps(tipsOff: !v)),
+            TextButton(
+              onPressed: () {
+                s.resetTours();
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('Os balões aparecem de novo na primeira visita de cada tela')));
+              },
+              child: const Text('Rever o tour'),
+            ),
+          ],
+        ),
+        _SettingRow(
           title: 'Inflação estimada',
           subtitle: const Text('Usada para mostrar valores em dinheiro de hoje'),
           actions: [

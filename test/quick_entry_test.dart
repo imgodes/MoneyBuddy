@@ -22,6 +22,7 @@ void main() {
     final s = AppState();
     await s.load();
     s.finishOnboarding(); // pula o assistente inicial
+    s.updateFirstSteps(tipsOff: true); // e os balões do tour
     final today = DateTime.now();
     s.data = AppData(
       categories: [
@@ -42,6 +43,7 @@ void main() {
   Future<void> open(WidgetTester tester, AppState s) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
+    s.updateFirstSteps(tipsOff: true); // sem balões do tour
     await tester.pumpWidget(
       MultiProvider(
         providers: [

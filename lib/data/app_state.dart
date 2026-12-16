@@ -596,6 +596,18 @@ class AppState extends ChangeNotifier {
   }
 
   /// Marca ou desmarca à mão um passo da lista "Primeiros passos".
+  /// Tour de balões de uma tela visto ou pulado: não aparece sozinho de novo.
+  void markTourSeen(String id) {
+    if (data.settings.toursSeen.add(id)) _changed();
+  }
+
+  /// "Rever o tour": os balões voltam a aparecer na primeira visita de cada tela.
+  void resetTours() {
+    data.settings.toursSeen.clear();
+    data.settings.tipsOff = false;
+    _changed();
+  }
+
   void setFirstStepChecked(String id, bool checked) {
     final set = data.settings.firstStepsChecked;
     checked ? set.add(id) : set.remove(id);

@@ -81,6 +81,7 @@ void main() {
     final s = AppState();
     await s.load();
     s.finishOnboarding(); // pula o assistente inicial
+    s.updateFirstSteps(tipsOff: true); // e os balões do tour
     s.data = data()..openingBalances[YearMonth.now().key] = 100;
     // Os dados de exemplo são de dezembro de 2026; o teste usa o mês atual.
     final ym = YearMonth.now();
@@ -89,6 +90,7 @@ void main() {
     }
     s.data.expenses.removeWhere((e) => e.id == 'm1');
     s.setMonth(ym);
+    s.updateFirstSteps(tipsOff: true); // sem balões do tour
     await tester.pumpWidget(
       MultiProvider(
         providers: [

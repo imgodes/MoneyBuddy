@@ -67,6 +67,12 @@ void main() {
     expect(s.onboarding, isFalse);
     expect(s.data.settings.exampleData, isTrue);
     expect(s.data.incomes, isNotEmpty);
+    // Primeira visita ao Início: o tour abre; pular marca como visto e avisa onde rever.
+    expect(find.text('Quanto dá para gastar'), findsOneWidget);
+    await tap(tester, 'Pular tour');
+    expect(s.data.settings.toursSeen, {'inicio'});
+    expect(find.textContaining('Configurações › Rever o tour'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // o aviso some e libera o menu
     expect(find.text('Saúde financeira'), findsOneWidget);
     expect(find.textContaining(banner, findRichText: true), findsOneWidget);
     // O exemplo mostra o app em uso: sem a lista de Primeiros passos.
@@ -74,6 +80,16 @@ void main() {
 
     // O aviso acompanha as outras telas e pode ser escondido.
     await tap(tester, 'Futuro');
+    // Tour do Futuro: dois balões, com Voltar.
+    expect(find.text('1 de 2'), findsOneWidget);
+    await tap(tester, 'Próximo');
+    expect(find.text('E se...?'), findsWidgets);
+    await tap(tester, 'Voltar');
+    expect(find.text('1 de 2'), findsOneWidget);
+    await tap(tester, 'Próximo');
+    await tap(tester, 'Entendi');
+    expect(s.data.settings.toursSeen, {'inicio', 'futuro'});
+    expect(find.text('Entendi'), findsNothing);
     expect(find.textContaining(banner, findRichText: true), findsOneWidget);
     await tester.tap(find.byTooltip('Esconder aviso de dados de exemplo'));
     await tester.pumpAndSettle();
@@ -101,6 +117,7 @@ void main() {
   testWidgets('"Começar com meus dados" no aviso volta ao assistente', (tester) async {
     final s = await open(tester);
     await tap(tester, 'Explorar com dados de exemplo');
+    await tap(tester, 'Pular tour');
     await tap(tester, 'Começar com meus dados');
     await tap(tester, 'Começar');
     expect(find.text('Boas-vindas ao MoneyBuddy'), findsOneWidget);

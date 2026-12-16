@@ -13,6 +13,7 @@ import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'simulator_screen.dart';
+import 'tour.dart';
 
 /// Título e subtítulo de Investimentos no cabeçalho da janela larga.
 const investmentsHeader = ('Investimentos', 'Quanto você tem, quanto rendeu e o aporte do mês');
@@ -63,8 +64,8 @@ class InvestmentsScreen extends StatelessWidget {
       );
     }
 
-    final wealth = _WealthCard(perf: perf, ym: ym);
-    final deposits = _DepositsCard(ym: ym);
+    final wealth = KeyedSubtree(key: TourKeys.investWealth, child: _WealthCard(perf: perf, ym: ym));
+    final deposits = KeyedSubtree(key: TourKeys.investDeposits, child: _DepositsCard(ym: ym));
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [

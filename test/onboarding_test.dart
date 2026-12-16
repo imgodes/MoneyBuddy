@@ -71,6 +71,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final s = await load({});
+    s.updateFirstSteps(tipsOff: true); // sem balões do tour no Início
     await tester.pumpWidget(
       MultiProvider(
         providers: [
