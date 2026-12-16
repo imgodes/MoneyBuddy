@@ -383,7 +383,7 @@ class _IncomeFormState extends State<IncomeForm> {
           label: 'Dia em que cai na conta',
           min: 1,
           max: 31,
-          helper: 'Ex.: 5 para salário no dia 5. Aparece em Vencimentos.',
+          helper: 'Ex.: 5 para salário no dia 5. Aparece na Agenda.',
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

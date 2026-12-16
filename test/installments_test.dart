@@ -103,15 +103,14 @@ void main() {
       home: Scaffold(
         body: SingleChildScrollView(
           child: Column(children: [
-            BudgetSummaryCard(summary: calc.month(jan)),
+            IncomeSplitBar(summary: calc.month(jan)),
             InstallmentsCard(summary: s, timeline: calc.installmentTimeline(jan, 8)),
           ]),
         ),
       ),
     ));
 
-    expect(find.text('Resumo do orçamento'), findsOneWidget);
-    expect(find.textContaining('Entradas do mês'), findsOneWidget);
+    expect(find.text('Para onde vão as entradas do mês'), findsOneWidget);
     expect(find.text('Quando cada uma acaba'), findsOneWidget);
     expect(find.text('Empréstimo'), findsOneWidget);
     expect(find.text('TV'), findsOneWidget);

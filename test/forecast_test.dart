@@ -8,7 +8,6 @@ import 'package:money_buddy/main.dart';
 import 'package:money_buddy/models/models.dart';
 import 'package:money_buddy/services/update_service.dart';
 import 'package:money_buddy/utils/month.dart';
-import 'package:money_buddy/widgets/common.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -101,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('falta sair R\$ 500,00'), findsOneWidget);
-    await tester.tap(find.text('Saldo previsto'));
+    await tester.tap(find.textContaining('falta sair R\$ 500,00'));
     await tester.pumpAndSettle();
     expect(find.text('O que ainda falta sair em ${ym.label}'), findsOneWidget);
     expect(find.text('Lazer'), findsWidgets);
@@ -119,12 +118,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('falta sair R\$ 200,00'), findsOneWidget);
 
-    // Os tiles do Resumo têm a mesma altura (com ou sem subtítulo).
-    final heights = tester
-        .widgetList<StatTile>(find.byType(StatTile))
-        .map((w) => tester.getSize(find.byWidget(w)).height)
-        .toSet();
-    expect(heights.length, 1);
+    // "Na conta agora" também abre a explicação.
+    await tester.tap(find.text('Na conta agora'));
+    await tester.pumpAndSettle();
+    expect(find.text('O que ainda falta sair em ${ym.label}'), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+
+    // Os dois cards do topo do Início têm a mesma altura.
+    Size card(Finder f) => tester.getSize(find.ancestor(of: f, matching: find.byType(Card)).first);
+    expect(card(find.textContaining('Livre para gastar')).height, card(find.text('Entrou')).height);
     await tester.pump(const Duration(seconds: 5));
   });
 }

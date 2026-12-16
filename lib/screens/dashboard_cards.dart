@@ -78,16 +78,15 @@ AxisTitles _moneyAxis() => AxisTitles(
   ),
 );
 
-/// Resumo do orçamento: como a renda se divide e o orçado x real de cada grupo.
-class BudgetSummaryCard extends StatelessWidget {
+/// Para onde vão as entradas do mês: faixa com fixos, variáveis, dívidas, investimentos e o que sobra.
+class IncomeSplitBar extends StatelessWidget {
   final MonthSummary summary;
-  const BudgetSummaryCard({super.key, required this.summary});
+  const IncomeSplitBar({super.key, required this.summary});
 
   @override
   Widget build(BuildContext context) {
     final m = summary;
     final t = Theme.of(context).textTheme;
-    final invest = math.max(m.investPlanned, m.investActual);
     final committed = m.totalExpected;
     final free = m.inflow - committed;
     final base = math.max(m.inflow, committed);
@@ -95,129 +94,35 @@ class BudgetSummaryCard extends StatelessWidget {
       ('Fixos', m.fixed.expected, brandColor),
       ('Variáveis', m.variable.expected, variableColor),
       ('Dívidas', m.debtPlanned, debtColor),
-      ('Investimentos', invest, investColor),
-      if (free > 0) ('Livre', free, incomeColor.withValues(alpha: _fade(context) + 0.05)),
+      ('Investimentos', math.max(m.investPlanned, m.investActual), investColor),
+      if (free > 0) ('Livre', free, incomeColor),
     ];
-
-    final groups = <(String, double, double, Color, bool)>[
-      ('Fixos', m.fixed.budget, m.fixed.actual, brandColor, false),
-      ('Variáveis', m.variable.budget, m.variable.actual, variableColor, false),
-      ('Dívidas', m.debtPlanned, m.debtActual, debtColor, false),
-      ('Investim.', m.investPlanned, m.investActual, investColor, true),
-    ];
-    final maxY = groups.fold(0.0, (s, g) => math.max(s, math.max(g.$2, g.$3)));
-    final grid = Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4);
-
-    return SectionCard(
-      title: 'Resumo do orçamento',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('Entradas do mês: ${brl(m.inflow)}', style: const TextStyle(fontWeight: FontWeight.w600)),
-              ),
-              Text(
-                free >= 0 ? 'Sobra prevista ${brl(free)}' : 'Faltam ${brl(-free)}',
-                style: t.bodyMedium?.copyWith(color: free >= 0 ? incomeColor : expenseColor, fontWeight: FontWeight.w600),
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Para onde vão as entradas do mês', style: t.bodySmall)),
+            Text(brl(m.inflow), style: t.bodySmall),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _StackedBar([for (final p in parts) (p.$2, p.$3)], height: 14),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            for (final p in parts)
+              if (p.$2 > 0) _Legend(p.$3, '${p.$1} ${base > 0 ? _pct0(p.$2 / base) : ''}'),
+          ],
+        ),
+        if (free < 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('As saídas previstas passam as entradas do mês.', style: t.bodySmall?.copyWith(color: expenseColor)),
           ),
-          const SizedBox(height: 8),
-          _StackedBar([for (final p in parts) (p.$2, p.$3)]),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              for (final p in parts)
-                if (p.$2 > 0) _Legend(p.$3, '${p.$1} ${base > 0 ? _pct0(p.$2 / base) : ''}'),
-            ],
-          ),
-          if (free < 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('As saídas previstas passam as entradas do mês.', style: t.bodySmall?.copyWith(color: expenseColor)),
-            ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Text('Orçado x Real por grupo', style: t.titleSmall),
-              const Spacer(),
-              const _Legend(Colors.grey, 'Orçado', faded: true),
-              const SizedBox(width: 12),
-              const _Legend(Colors.grey, 'Real'),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 200,
-            child: maxY <= 0
-                ? const EmptyState(icon: Icons.bar_chart, message: 'Sem orçamento nem lançamentos neste mês.')
-                : BarChart(
-                    BarChartData(
-                      maxY: maxY * 1.15,
-                      alignment: BarChartAlignment.spaceAround,
-                      borderData: FlBorderData(show: false),
-                      gridData: FlGridData(
-                        drawVerticalLine: false,
-                        getDrawingHorizontalLine: (_) => FlLine(color: grid, strokeWidth: 1),
-                      ),
-                      titlesData: FlTitlesData(
-                        topTitles: const AxisTitles(),
-                        rightTitles: const AxisTitles(),
-                        leftTitles: _moneyAxis(),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: 24,
-                            getTitlesWidget: (v, meta) => Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(groups[v.toInt()].$1, style: const TextStyle(fontSize: 11)),
-                            ),
-                          ),
-                        ),
-                      ),
-                      barTouchData: BarTouchData(
-                        touchTooltipData: BarTouchTooltipData(
-                          getTooltipColor: (_) => Theme.of(context).colorScheme.inverseSurface,
-                          getTooltipItem: (group, gi, rod, ri) => BarTooltipItem(
-                            '${ri == 0 ? 'Orçado' : 'Real'}\n${brl(rod.toY)}',
-                            TextStyle(color: Theme.of(context).colorScheme.onInverseSurface, fontSize: 12),
-                          ),
-                        ),
-                      ),
-                      barGroups: [
-                        for (var i = 0; i < groups.length; i++)
-                          () {
-                            final (_, budget, actual, color, higherIsBetter) = groups[i];
-                            final over = !higherIsBetter && budget > 0 && actual > budget + 0.005;
-                            return BarChartGroupData(
-                              x: i,
-                              barsSpace: 4,
-                              barRods: [
-                                BarChartRodData(
-                                  toY: budget,
-                                  width: 18,
-                                  color: color.withValues(alpha: _fade(context)),
-                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                                ),
-                                BarChartRodData(
-                                  toY: actual,
-                                  width: 18,
-                                  color: over ? expenseColor : color,
-                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                                ),
-                              ],
-                            );
-                          }(),
-                      ],
-                    ),
-                  ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

@@ -23,21 +23,20 @@ O app verifica novas versões no GitHub e se atualiza sozinho: clique em **Atual
 
 > As telas abaixo usam **dados fictícios**.
 
-### Resumo do mês
+### Início
 
-![Resumo do mês](docs/screenshots/resumo.png)
+![Início](docs/screenshots/resumo.png)
 
-A visão geral do mês selecionado:
+A visão geral do mês selecionado. O menu lateral é dividido em grupos (**Dia a dia**, **Patrimônio** e **Planejamento**), com o botão **Novo lançamento** no topo e **Importar fatura** e **Configurações** no rodapé. A Agenda mostra quantas contas estão atrasadas ou vencem hoje, e Lançamentos mostra quantos lançamentos do mês estão sem categoria.
 
-- **Receitas, gastos, dívidas e investido no mês**, cada um comparado com o orçado ou a meta.
-- **Saldo inicial**: quanto havia na conta no início do mês (toque no card para informar). Os meses seguintes são calculados sozinhos a partir dele.
-- **Saldo previsto**: saldo inicial + receitas − tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria). Embaixo, o **real até agora**, que deve bater com o saldo da conta.
-- **Resumo do orçamento**: como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra, e um gráfico de orçado x real por grupo.
-- **Orçado x Real** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta.
+- **Livre para gastar**: o que sobra no mês depois de tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria, as dívidas e a meta de investimentos), com o valor por dia até o fim do mês. Embaixo, como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra. Em mês encerrado, mostra quanto sobrou.
+- **Entrou, saiu e na conta agora**: receitas (e resgates das caixinhas), gastos comparados com o orçado e o saldo real, com o saldo previsto para o fim do mês. Toque em **Na conta agora** ou em **Ainda falta sair** para ver o que o previsto ainda conta como saída e tirar o que você não vai mais gastar.
+- **Saldo inicial**: quanto havia na conta no início do mês (toque para informar). Os meses seguintes são calculados sozinhos a partir dele.
+- **Precisa de você**: contas atrasadas ou que vencem nos próximos 7 dias, com o botão **Paguei** (e **Desfazer**), e os lançamentos sem categoria, com o botão **Categorizar**.
+- **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
+- **Orçamento do mês** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta ou quanto passou.
 - **Orçamento por categoria**: cada categoria, mais dívidas e investimentos, com o gasto, o orçado que ainda resta e o que passou do orçado. Mostra a de maior peso no mês e a mais estourada, e pode ser ordenado por peso ou por estouro.
 - **Para onde vai o dinheiro**: gráfico por categoria.
-- **Próximos vencimentos** dos 7 dias seguintes e contas atrasadas.
-- **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
 - **Faturas do mês**, por cartão (com a data de vencimento e, se você paga antes, a data do pagamento). Se o cartão tem um **limite de gasto** (opcional), mostra quanto da fatura já foi desse limite, quanto resta ou quanto passou.
 - **Parcelas**: quantas parcelas (compras parceladas e dívidas) caem no mês, quanto da renda elas comprometem, um gráfico de como esse valor cai nos próximos meses e a lista de quando cada uma acaba.
 
@@ -47,11 +46,11 @@ A visão geral do mês selecionado:
 
 Também tem tema escuro, que acompanha o sistema:
 
-![Resumo no tema escuro](docs/screenshots/resumo-escuro.png)
+![Início no tema escuro](docs/screenshots/resumo-escuro.png)
 
-### Vencimentos
+### Agenda
 
-![Vencimentos](docs/screenshots/vencimentos.png)
+![Agenda](docs/screenshots/vencimentos.png)
 
 Agenda do mês para não esquecer nenhuma conta (e para quem divide as contas da casa acompanhar):
 

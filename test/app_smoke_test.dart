@@ -28,6 +28,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Saúde financeira'), findsOneWidget);
+    for (final group in ['Dia a dia', 'Patrimônio', 'Planejamento', 'Novo lançamento']) {
+      expect(find.text(group), findsOneWidget);
+    }
 
     // Saldo da conta no início do mês (aceita negativo) entra no saldo previsto.
     expect(find.text('Toque para informar o saldo da conta'), findsOneWidget);
@@ -39,7 +42,7 @@ void main() {
     expect(state.data.openingBalances[state.selectedMonth.key], -3.6);
     expect(find.text('Informado por você'), findsOneWidget);
 
-    for (final tab in ['Vencimentos', 'Lançamentos', 'Dívidas', 'Investimentos', 'Planos', 'Futuro', 'Resumo']) {
+    for (final tab in ['Agenda', 'Lançamentos', 'Dívidas', 'Investimentos', 'Futuro', 'Planos', 'Início']) {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();
     }
@@ -76,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.text('Cronograma'))).pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Resumo').first);
+    await tester.tap(find.text('Início').first);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Lançamentos').first);

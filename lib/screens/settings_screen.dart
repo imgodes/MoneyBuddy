@@ -334,7 +334,7 @@ class _CardFormState extends State<CardForm> {
           label: 'Limite de gasto por fatura (opcional)',
           required: false,
           helper: 'Opcional. Quanto você quer gastar no máximo neste cartão por mês — não é o limite do banco.\n'
-              'O Resumo compara a fatura com esse valor. Deixe vazio para não acompanhar.',
+              'A tela Início compara a fatura com esse valor. Deixe vazio para não acompanhar.',
         ),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final col in _cardColors)

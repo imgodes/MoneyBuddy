@@ -65,4 +65,32 @@ void main() {
     final feb = dueItems(FinanceCalculator(d), YearMonth(2026, 2)).firstWhere((i) => i.title == 'Carro');
     expect(feb.date, DateTime(2026, 2, 28));
   });
+
+  test('contador da Agenda: contas atrasadas ou que vencem hoje', () {
+    final calc = FinanceCalculator(data());
+    // 15/12: fatura (dia 10) atrasada e aluguel (dia 15) hoje; curso e carro ainda não.
+    expect(urgentBillCount(calc, DateTime(2026, 12, 15, 9)), 2);
+    expect(urgentBillCount(calc, DateTime(2026, 12, 9)), 0);
+  });
+
+  test('fatura paga antes do vencimento é marcada no mês em que sai do caixa', () {
+    final d = data()..cards.first.payDay = 25;
+    final dec = YearMonth(2026, 12);
+    final invoice = dueItems(FinanceCalculator(d), dec).firstWhere((i) => i.title == 'Fatura Nubank');
+    expect(invoice.month, dec);
+    expect(invoice.date, DateTime(2026, 12, 25));
+    d.cards.first.paidMonths.add(invoice.month.key);
+    expect(dueItems(FinanceCalculator(d), dec).firstWhere((i) => i.title == 'Fatura Nubank').paid, isTrue);
+  });
+
+  test('lançamentos sem categoria do mês, sem repetir', () {
+    final d = data()
+      ..categories.addAll([
+        Category(id: 'c', name: 'Casa', group: ExpenseGroup.fixed, color: 0),
+        Category(id: 'v', name: 'Mercado', group: ExpenseGroup.variable, color: 0),
+      ]);
+    d.expenses.firstWhere((e) => e.id == 'm').categoryId = 'apagada';
+    final m = FinanceCalculator(d).month(YearMonth(2026, 12));
+    expect(uncategorized(m).map((e) => e.description), ['Mercado', 'Curso no boleto']);
+  });
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -58,109 +59,75 @@ class DashboardScreen extends StatelessWidget {
     final installments = calc.installmentSummary(ym);
     final horizon = installments.lastMonth == null ? 6 : (installments.lastMonth!.diff(ym) + 1).clamp(6, 12);
     final timeline = calc.installmentTimeline(ym, horizon);
+    void showPending() => showDialog<void>(context: context, builder: (_) => _PendingDialog(ym: ym));
 
+    final free = _FreeToSpendCard(summary: m, ym: ym, onExplain: showPending);
+    final flow = _FlowCard(
+      summary: m,
+      base: base,
+      openingSubtitle: opening == null
+          ? 'Toque para informar o saldo da conta'
+          : informed
+              ? 'Informado por você'
+              : 'Calculado do mês anterior',
+      onEditOpening: () => _editOpening(context, s, ym, opening, informed),
+      onExplain: showPending,
+    );
+    final needs = _NeedsYouCard(summary: m, ym: ym, onNavigate: onNavigate);
+    final healthCard = SectionCard(child: _HealthCard(health: health));
+    final budget = _GroupBudgetCard(summary: m, onNavigate: onNavigate);
+    final invoicesCard = SectionCard(
+      title: 'Faturas deste mês',
+      child: invoiceCards.isEmpty
+          ? const Text('Nenhum gasto em cartão neste mês.')
+          : Column(children: [
+              for (final c in invoiceCards) _InvoiceTile(card: c, ym: ym, spent: invoices[c] ?? 0),
+              if (limited.length > 1) _InvoiceTotal(spent: limitedSpent, limit: limitedTotal),
+            ]),
+    );
+    final categories = CategoryBudgetCard(summary: m);
+    final pie = SectionCard(title: 'Para onde vai o dinheiro', child: _CategoryPie(summary: m));
+    final installmentsCard = InstallmentsCard(summary: installments, timeline: timeline);
+
+    const gap = SizedBox(width: 12, height: 12);
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 900;
-      final left = <Widget>[
-        TileGrid(minTileWidth: 145, children: [
-          StatTile(
-            label: 'Receitas',
-            value: m.income,
-            color: incomeColor,
-            icon: Icons.south_west,
-            subtitle: m.investWithdrawn > 0 ? '+ ${brl(m.investWithdrawn)} de resgates das caixinhas' : null,
+      final List<Widget> children;
+      if (wide) {
+        children = [
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(flex: 3, child: free),
+              gap,
+              Expanded(flex: 2, child: flow),
+            ]),
           ),
-          StatTile(
-            label: 'Gastos',
-            value: m.expensesActual,
-            color: expenseColor,
-            icon: Icons.north_east,
-            subtitle: 'Orçado ${brl(m.expensesBudget)}',
-          ),
-          StatTile(label: 'Dívidas', value: m.debtActual, color: debtColor, icon: Icons.credit_score),
-          StatTile(
-            label: 'Investido no mês',
-            value: m.investActual,
-            color: investColor,
-            icon: Icons.trending_up,
-            subtitle: 'Meta ${brl(m.investPlanned)}',
-          ),
-          StatTile(
-            label: 'Saldo inicial',
-            value: base,
-            icon: Icons.account_balance_outlined,
-            subtitle: opening == null
-                ? 'Toque para informar o saldo da conta'
-                : informed
-                    ? 'Informado por você'
-                    : 'Calculado do mês anterior',
-            onTap: () => _editOpening(context, s, ym, opening, informed),
-          ),
-          StatTile(
-            label: 'Saldo previsto',
-            value: base + m.balanceExpected,
-            color: base + m.balanceExpected >= 0 ? incomeColor : expenseColor,
-            icon: Icons.account_balance_wallet_outlined,
-            subtitle: m.closed
-                ? 'Mês encerrado: igual ao real'
-                : m.pending > 0.004
-                    ? 'Real ${brl(base + m.balanceActual)} · falta sair ${brl(m.pending)}'
-                    : 'Real até agora ${brl(base + m.balanceActual)}',
-            actionIcon: Icons.info_outline,
-            onTap: m.closed ? null : () => showDialog<void>(context: context, builder: (_) => _PendingDialog(ym: ym)),
-          ),
-        ]),
-        const SizedBox(height: 16),
-        BudgetSummaryCard(summary: m),
-        const SizedBox(height: 16),
-        SectionCard(
-          title: 'Orçado x Real',
-          child: Column(children: [
-            _GroupRow('Gastos Fixos', Icons.home_outlined, m.fixed.actual, m.fixed.budget, brandColor, () => onNavigate(2)),
-            _GroupRow('Gastos Variáveis', Icons.shopping_bag_outlined, m.variable.actual, m.variable.budget, variableColor,
-                () => onNavigate(2)),
-            _GroupRow('Dívidas', Icons.credit_score, m.debtActual, m.debtPlanned, debtColor, () => onNavigate(3)),
-            _GroupRow('Investimentos', Icons.trending_up, m.investActual, m.investPlanned, investColor, () => onNavigate(4),
-                higherIsBetter: true),
+          gap,
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 3, child: needs),
+            gap,
+            Expanded(flex: 2, child: healthCard),
           ]),
-        ),
-        const SizedBox(height: 16),
-        CategoryBudgetCard(summary: m),
-        const SizedBox(height: 16),
-        SectionCard(title: 'Para onde vai o dinheiro', child: _CategoryPie(summary: m)),
-      ];
-
-      final upcoming = upcomingBills(calc, DateTime.now());
-      final right = <Widget>[
-        _UpcomingCard(items: upcoming, onSeeAll: () => onNavigate(1)),
-        const SizedBox(height: 16),
-        SectionCard(child: _HealthCard(health: health)),
-        const SizedBox(height: 16),
-        SectionCard(
-          title: 'Faturas deste mês',
-          child: invoiceCards.isEmpty
-              ? const Text('Nenhum gasto em cartão neste mês.')
-              : Column(children: [
-                  for (final c in invoiceCards) _InvoiceTile(card: c, ym: ym, spent: invoices[c] ?? 0),
-                  if (limited.length > 1) _InvoiceTotal(spent: limitedSpent, limit: limitedTotal),
-                ]),
-        ),
-        const SizedBox(height: 16),
-        InstallmentsCard(summary: installments, timeline: timeline),
-      ];
-
+          gap,
+          budget,
+          gap,
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 3, child: Column(children: [categories, gap, pie])),
+            gap,
+            Expanded(flex: 2, child: Column(children: [invoicesCard, gap, installmentsCard])),
+          ]),
+        ];
+      } else {
+        children = [
+          for (final w in [free, flow, needs, healthCard, budget, invoicesCard, categories, pie, installmentsCard]) ...[w, gap],
+        ];
+      }
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1300),
-            child: wide
-                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(flex: 3, child: Column(children: left)),
-                    const SizedBox(width: 16),
-                    Expanded(flex: 2, child: Column(children: right)),
-                  ])
-                : Column(children: [...right.take(3), const SizedBox(height: 16), ...left, const SizedBox(height: 16), ...right.skip(4)]),
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
         ),
       );
@@ -168,34 +135,174 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-class _GroupRow extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final double actual, budget;
-  final Color color;
-  final VoidCallback onTap;
-  final bool higherIsBetter;
+/// Título e linha de data da tela Início no mês de hoje ("Quinta-feira, 10 de dezembro · faltam 21 dias...").
+(String, String?) dashboardHeader(YearMonth ym, DateTime today) {
+  if (ym != YearMonth.fromDate(today)) return ('Início', null);
+  final day = DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(today);
+  final left = ym.dateWithDay(31).day - today.day;
+  final rest = switch (left) {
+    0 => 'último dia do mês',
+    1 => 'falta 1 dia para o mês acabar',
+    _ => 'faltam $left dias para o mês acabar',
+  };
+  return ('Olá! Este é o seu mês até aqui', '${day[0].toUpperCase()}${day.substring(1)} · $rest');
+}
 
-  const _GroupRow(this.label, this.icon, this.actual, this.budget, this.color, this.onTap, {this.higherIsBetter = false});
+/// Círculo colorido com ícone, usado nas linhas do Início.
+class _IconDot extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  const _IconDot(this.icon, this.color);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
+        child: Icon(icon, color: color, size: 20),
+      );
+}
+
+/// "Livre para gastar": o que sobra no mês depois de tudo o que está previsto e da meta de investimentos.
+class _FreeToSpendCard extends StatelessWidget {
+  final MonthSummary summary;
+  final YearMonth ym;
+  final VoidCallback onExplain;
+  const _FreeToSpendCard({required this.summary, required this.ym, required this.onExplain});
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+    final m = summary;
+    final t = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final today = DateTime.now();
+    final current = ym == YearMonth.fromDate(today);
+    final free = m.balanceExpected;
+    final color = free >= 0 ? incomeColor : expenseColor;
+    final lastDay = ym.dateWithDay(31).day;
+    final monthName = DateFormat('MMMM', 'pt_BR').format(ym.dateWithDay(1));
+    final String title;
+    final String text;
+    if (m.closed) {
+      title = 'Sobrou em ${ym.label}';
+      text = 'Entradas do mês menos tudo o que saiu.';
+    } else if (current) {
+      title = 'Livre para gastar até $lastDay de $monthName';
+      text = free >= 0
+          ? 'É o que sobra depois de pagar tudo o que está previsto e guardar a meta de investimentos.'
+          : 'As saídas previstas passam as entradas do mês.';
+    } else {
+      title = 'Previsto para sobrar em ${ym.label}';
+      text = 'Entradas previstas menos tudo o que está previsto sair, com a meta de investimentos.';
+    }
+    final daysLeft = lastDay - today.day + 1;
+    return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        child: Row(children: [
-          CircleAvatar(radius: 18, backgroundColor: color.withValues(alpha: 0.12), child: Icon(icon, color: color, size: 18)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              higherIsBetter
-                  ? _ContributionBar(actual: actual, goal: budget, color: color)
-                  : BudgetBar(actual: actual, budget: budget, color: color, compact: true),
-            ]),
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.savings_outlined, size: 18, color: incomeColor),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: t.bodyMedium?.copyWith(color: muted, fontWeight: FontWeight.w500))),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 16, runSpacing: 4, children: [
+            Text(brl(free), style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: color)),
+            if (current && free > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text.rich(TextSpan(style: t.titleMedium?.copyWith(color: muted), children: [
+                  const TextSpan(text: '≈ '),
+                  TextSpan(
+                    text: '${brl(free / daysLeft)} por dia',
+                    style: TextStyle(color: t.bodyMedium?.color, fontWeight: FontWeight.w600),
+                  ),
+                ])),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text(text, style: t.bodyMedium?.copyWith(color: muted)),
+          if (!m.closed && m.pending > 0.004)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onExplain,
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                icon: const Icon(Icons.info_outline, size: 18),
+                label: Text('Ainda falta sair ${brl(m.pending)}'),
+              ),
+            ),
+          ]),
+          Padding(padding: const EdgeInsets.only(top: 12), child: IncomeSplitBar(summary: m)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Entrou, saiu, quanto há na conta e o saldo com que o mês começou.
+class _FlowCard extends StatelessWidget {
+  final MonthSummary summary;
+  final double base;
+  final String openingSubtitle;
+  final VoidCallback onEditOpening;
+  final VoidCallback onExplain;
+  const _FlowCard({
+    required this.summary,
+    required this.base,
+    required this.openingSubtitle,
+    required this.onEditOpening,
+    required this.onExplain,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final m = summary;
+    final divider = Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5));
+    final spentShare = m.expensesBudget > 0 ? '${(m.expensesActual / m.expensesBudget * 100).round()}% do orçado de ${brl(m.expensesBudget)}' : 'Gastos fixos e variáveis';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _FlowRow(
+            icon: Icons.south_west,
+            color: incomeColor,
+            label: 'Entrou',
+            subtitle: m.investWithdrawn > 0 ? 'Receitas + ${brl(m.investWithdrawn)} de resgates' : 'Receitas do mês',
+            value: '+${brl(m.inflow)}',
+            valueColor: incomeColor,
+          ),
+          divider,
+          _FlowRow(
+            icon: Icons.north_east,
+            color: expenseColor,
+            label: 'Saiu',
+            subtitle: spentShare,
+            value: '−${brl(m.expensesActual)}',
+            valueColor: expenseColor,
+          ),
+          divider,
+          _FlowRow(
+            icon: Icons.account_balance_outlined,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            label: m.closed ? 'Saldo no fim do mês' : 'Na conta agora',
+            subtitle: m.closed ? 'Mês encerrado' : 'Fim do mês: ${brl(base + m.balanceExpected)} previsto',
+            value: brl(base + m.balanceActual),
+            onTap: m.closed ? null : onExplain,
+            actionIcon: Icons.info_outline,
+            tooltip: 'O que ainda falta sair',
+          ),
+          divider,
+          _FlowRow(
+            icon: Icons.flag_outlined,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            label: 'Saldo inicial',
+            subtitle: openingSubtitle,
+            value: brl(base),
+            onTap: onEditOpening,
+            actionIcon: Icons.edit_outlined,
+            tooltip: 'Editar o saldo do início do mês',
           ),
         ]),
       ),
@@ -203,31 +310,172 @@ class _GroupRow extends StatelessWidget {
   }
 }
 
-class _ContributionBar extends StatelessWidget {
-  final double actual, goal;
+class _FlowRow extends StatelessWidget {
+  final IconData icon;
   final Color color;
-  const _ContributionBar({required this.actual, required this.goal, required this.color});
+  final String label, subtitle, value;
+  final Color? valueColor;
+  final VoidCallback? onTap;
+  final IconData? actionIcon;
+  final String? tooltip;
+  const _FlowRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    this.valueColor,
+    this.onTap,
+    this.actionIcon,
+    this.tooltip,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme.bodySmall;
-    final ratio = goal > 0 ? (actual / goal).clamp(0.0, 1.0) : 0.0;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: LinearProgressIndicator(value: ratio, minHeight: 5, color: color, backgroundColor: color.withValues(alpha: 0.12)),
-      ),
-      const SizedBox(height: 4),
-      Row(children: [
+    final t = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(children: [
+        _IconDot(icon, color),
+        const SizedBox(width: 14),
         Expanded(
-          child: Text(
-            goal > 0 && actual < goal ? 'Aportado: ${brl(actual)}  (falta ${brl(goal - actual)})' : 'Aportado: ${brl(actual)}',
-            style: t,
-          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: t.bodyMedium?.copyWith(color: muted)),
+            Text(subtitle, style: t.bodySmall?.copyWith(color: muted), maxLines: 2, overflow: TextOverflow.ellipsis),
+          ]),
         ),
-        Text(goal > 0 ? 'Meta: ${brl(goal)}' : 'Sem meta', style: t?.copyWith(color: brandColor)),
+        const SizedBox(width: 8),
+        Text(value, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: valueColor)),
+        if (onTap != null && actionIcon != null) ...[
+          const SizedBox(width: 6),
+          Tooltip(message: tooltip ?? '', child: Icon(actionIcon, size: 16, color: muted)),
+        ],
       ]),
-    ]);
+    );
+    if (onTap == null) return row;
+    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: row);
+  }
+}
+
+/// Orçado x real de cada grupo, em colunas: fixos, variáveis, dívidas e investimentos.
+class _GroupBudgetCard extends StatelessWidget {
+  final MonthSummary summary;
+  final ValueChanged<int> onNavigate;
+  const _GroupBudgetCard({required this.summary, required this.onNavigate});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = summary;
+    String spendNote(double actual, double budget) => budget <= 0
+        ? 'Sem orçamento'
+        : actual > budget + 0.005
+            ? 'Estourou ${brl(actual - budget)}'
+            : 'Restam ${brl(budget - actual)}';
+    final groups = [
+      _GroupBudget('Gastos fixos', Icons.home_outlined, brandColor, m.fixed.actual, m.fixed.budget,
+          spendNote(m.fixed.actual, m.fixed.budget), m.fixed.budget > 0 && m.fixed.actual > m.fixed.budget + 0.005, () => onNavigate(2)),
+      _GroupBudget('Gastos variáveis', Icons.shopping_bag_outlined, variableColor, m.variable.actual, m.variable.budget,
+          spendNote(m.variable.actual, m.variable.budget), m.variable.budget > 0 && m.variable.actual > m.variable.budget + 0.005,
+          () => onNavigate(2)),
+      _GroupBudget(
+          'Dívidas',
+          Icons.credit_score,
+          debtColor,
+          m.debtActual,
+          m.debtPlanned,
+          m.debtPlanned <= 0
+              ? 'Nenhuma parcela no mês'
+              : m.debtActual > m.debtPlanned + 0.005
+                  ? 'Acima do previsto em ${brl(m.debtActual - m.debtPlanned)}'
+                  : 'Dentro do previsto',
+          false,
+          () => onNavigate(3)),
+      _GroupBudget(
+          'Investimentos',
+          Icons.trending_up,
+          investColor,
+          m.investActual,
+          m.investPlanned,
+          m.investPlanned <= 0
+              ? 'Sem meta'
+              : m.investActual >= m.investPlanned - 0.005
+                  ? 'Meta batida'
+                  : 'Faltam ${brl(m.investPlanned - m.investActual)} para a meta',
+          false,
+          () => onNavigate(4)),
+    ];
+    return SectionCard(
+      title: 'Orçamento do mês',
+      trailing: TextButton.icon(
+        onPressed: () => onNavigate(2),
+        iconAlignment: IconAlignment.end,
+        icon: const Icon(Icons.arrow_forward, size: 18),
+        label: const Text('Ver por categoria'),
+      ),
+      child: LayoutBuilder(builder: (context, c) {
+        const spacing = 24.0;
+        // 4 colunas, 2 ou 1: nunca 3 + 1.
+        final cols = c.maxWidth >= 4 * 210 + 3 * spacing
+            ? 4
+            : c.maxWidth >= 2 * 210 + spacing
+                ? 2
+                : 1;
+        final w = (c.maxWidth - spacing * (cols - 1)) / cols;
+        return Wrap(spacing: spacing, runSpacing: 16, children: [
+          for (final g in groups) SizedBox(width: w, child: g),
+        ]);
+      }),
+    );
+  }
+}
+
+class _GroupBudget extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final double actual, budget;
+  final String note;
+  final bool over;
+  final VoidCallback onTap;
+  const _GroupBudget(this.label, this.icon, this.color, this.actual, this.budget, this.note, this.over, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final ratio = budget > 0 ? (actual / budget).clamp(0.0, 1.0) : (actual > 0 ? 1.0 : 0.0);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500))),
+          ]),
+          const SizedBox(height: 8),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: brl(actual), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            TextSpan(text: '  de ${brl(budget)}', style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+          ])),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 8,
+              color: over ? expenseColor : color,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(note, style: t.bodySmall?.copyWith(color: over ? expenseColor : scheme.onSurfaceVariant)),
+        ]),
+      ),
+    );
   }
 }
 
@@ -365,26 +613,71 @@ class _HealthCard extends StatelessWidget {
   final HealthScore health;
   const _HealthCard({required this.health});
 
+  static const _colors = [Color(0xFFC0504D), Color(0xFFE08A3C), Color(0xFFF2C94C), Color(0xFF6FBF73), Color(0xFF5B8DEF)];
+
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      Text('Saúde financeira', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-      const SizedBox(height: 12),
-      SizedBox(
-        width: 220,
-        height: 120,
-        child: CustomPaint(
-          painter: _GaugePainter(health.score / 100, Theme.of(context).colorScheme.surfaceContainerHighest),
-          child: Align(
-            alignment: const Alignment(0, 0.7),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${health.score}', style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
-              Text(health.label, style: const TextStyle(fontWeight: FontWeight.w500)),
-            ]),
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final band = _colors[(health.score / 20).floor().clamp(0, _colors.length - 1)];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(child: Text('Saúde financeira', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
+        Text('de 0 a 100', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+      ]),
+      const SizedBox(height: 8),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
+        Text('${health.score}', style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            health.label,
+            style: t.titleMedium?.copyWith(fontWeight: FontWeight.w500, color: Color.lerp(band, scheme.onSurface, 0.35)),
           ),
         ),
-      ),
+      ]),
       const SizedBox(height: 12),
+      Semantics(
+        label: 'Nota ${health.score} de 100: ${health.label}',
+        child: SizedBox(
+          height: 16,
+          child: LayoutBuilder(builder: (context, c) {
+            final x = c.maxWidth * health.score / 100;
+            return Stack(clipBehavior: Clip.none, children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 4,
+                height: 8,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var i = 0; i < _colors.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: _colors[i], borderRadius: BorderRadius.circular(4)),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
+              Positioned(
+                left: (x - 2).clamp(0.0, c.maxWidth - 4),
+                top: 0,
+                width: 4,
+                height: 16,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.onSurface,
+                    borderRadius: BorderRadius.circular(2),
+                    border: Border.all(color: scheme.surfaceContainerLowest, width: 1),
+                  ),
+                ),
+              ),
+            ]);
+          }),
+        ),
+      ),
+      const SizedBox(height: 16),
       for (final i in health.insights)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -399,90 +692,169 @@ class _HealthCard extends StatelessWidget {
   }
 }
 
-class _GaugePainter extends CustomPainter {
-  final double value;
-  final Color track;
-  _GaugePainter(this.value, this.track);
-
-  static const _colors = [Color(0xFFC0504D), Color(0xFFE08A3C), Color(0xFFF2C94C), Color(0xFF6FBF73), Color(0xFF5B8DEF)];
+/// "Precisa de você": contas atrasadas ou que vencem nos próximos 7 dias e lançamentos sem categoria,
+/// cada um com sua ação. O que você marca como pago fica na lista (com "desfazer") até sair da tela.
+class _NeedsYouCard extends StatefulWidget {
+  final MonthSummary summary;
+  final YearMonth ym;
+  final ValueChanged<int> onNavigate;
+  const _NeedsYouCard({required this.summary, required this.ym, required this.onNavigate});
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final r = math.min(size.width / 2, size.height) - 10;
-    final center = Offset(size.width / 2, size.height - 4);
-    final rect = Rect.fromCircle(center: center, radius: r);
-    const stroke = 14.0;
-    final seg = math.pi / _colors.length;
-    for (var i = 0; i < _colors.length; i++) {
-      final p = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.butt
-        ..color = _colors[i];
-      canvas.drawArc(rect, math.pi + i * seg + 0.03, seg - 0.06, false, p);
-    }
-    final a = math.pi + math.pi * value.clamp(0.0, 1.0);
-    final knob = center + Offset(math.cos(a), math.sin(a)) * r;
-    canvas.drawCircle(knob, 9, Paint()..color = Colors.white);
-    canvas.drawCircle(knob, 9, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = track);
+  State<_NeedsYouCard> createState() => _NeedsYouCardState();
+}
+
+class _NeedsYouCardState extends State<_NeedsYouCard> {
+  /// Itens marcados como pagos aqui (origem e mês), para mostrar "desfazer".
+  final _done = <(Object, String)>{};
+
+  static const _shown = 6;
+
+  String _when(DueItem i, DateTime today) {
+    final d = DateTime(i.date.year, i.date.month, i.date.day);
+    final days = d.difference(DateTime(today.year, today.month, today.day)).inDays;
+    final date = DateFormat('dd/MM').format(i.date);
+    return switch (days) {
+      < -1 => 'Venceu há ${-days} dias · $date',
+      -1 => 'Venceu ontem · $date',
+      0 => 'Vence hoje',
+      1 => 'Vence amanhã',
+      _ => 'Vence em $days dias · $date',
+    };
   }
 
   @override
-  bool shouldRepaint(_GaugePainter old) => old.value != value;
-}
-
-class _UpcomingCard extends StatelessWidget {
-  final List<DueItem> items;
-  final VoidCallback onSeeAll;
-  const _UpcomingCard({required this.items, required this.onSeeAll});
-
-  @override
   Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
     final today = DateTime.now();
-    final overdue = items.where((i) => i.statusOn(today) == DueStatus.overdue).length;
     final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final thisMonth = YearMonth.fromDate(today);
+    final open = upcomingBills(s.calc, today);
+    final done = [
+      for (final ym in [thisMonth, thisMonth.add(1)])
+        ...dueItems(s.calc, ym).where((i) => i.paid && _done.contains((i.source, i.month.key))),
+    ];
+    final bills = [...open, ...done]..sort((a, b) => a.date.compareTo(b.date));
+    final loose = uncategorized(widget.summary);
+    final pending = open.length + (loose.isEmpty ? 0 : 1);
+
+    Widget row({
+      required IconData icon,
+      required Color color,
+      required String title,
+      required String subtitle,
+      required Color subtitleColor,
+      String? amount,
+      required Widget action,
+      bool struck = false,
+    }) =>
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)))),
+          child: Row(children: [
+            _IconDot(icon, color),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w500, decoration: struck ? TextDecoration.lineThrough : null),
+                ),
+                Text(subtitle, style: t.bodySmall?.copyWith(color: subtitleColor, fontWeight: FontWeight.w500)),
+              ]),
+            ),
+            if (amount != null) ...[
+              const SizedBox(width: 8),
+              Text(amount, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ],
+            const SizedBox(width: 12),
+            SizedBox(width: 150, child: action),
+          ]),
+        );
+
+    final rows = <Widget>[
+      for (final i in bills.take(_shown))
+        () {
+          final key = (i.source, i.month.key);
+          if (i.paid) {
+            return row(
+              icon: Icons.check_circle,
+              color: incomeColor,
+              title: i.title,
+              subtitle: 'Marcado como pago',
+              subtitleColor: scheme.onSurfaceVariant,
+              amount: brl(i.amount),
+              struck: true,
+              action: FilledButton.tonalIcon(
+                onPressed: () {
+                  s.toggleDue(i.source, i.month);
+                  setState(() => _done.remove(key));
+                },
+                icon: const Icon(Icons.undo, size: 18),
+                label: const Text('Desfazer'),
+              ),
+            );
+          }
+          final overdue = i.statusOn(today) == DueStatus.overdue;
+          final color = overdue ? expenseColor : debtColor;
+          return row(
+            icon: overdue
+                ? Icons.warning_amber_rounded
+                : i.kind == DueKind.invoice
+                    ? Icons.credit_card
+                    : Icons.schedule,
+            color: color,
+            title: i.title,
+            subtitle: _when(i, today),
+            subtitleColor: overdue ? expenseColor : scheme.onSurfaceVariant,
+            amount: brl(i.amount),
+            action: OutlinedButton(
+              onPressed: () {
+                s.toggleDue(i.source, i.month);
+                setState(() => _done.add(key));
+              },
+              child: const Text('Paguei'),
+            ),
+          );
+        }(),
+      if (loose.isNotEmpty)
+        row(
+          icon: Icons.category_outlined,
+          color: scheme.onSurfaceVariant,
+          title: loose.length == 1 ? '1 lançamento sem categoria' : '${loose.length} lançamentos sem categoria',
+          subtitle: 'Em ${widget.ym.label}',
+          subtitleColor: scheme.onSurfaceVariant,
+          action: OutlinedButton(onPressed: () => widget.onNavigate(2), child: const Text('Categorizar')),
+        ),
+    ];
+
     return SectionCard(
-      title: 'Próximos vencimentos',
-      trailing: TextButton(onPressed: onSeeAll, child: const Text('Ver agenda')),
-      child: items.isEmpty
-          ? const Text('Nenhuma conta em aberto nos próximos 7 dias. 🎉')
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (overdue > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('$overdue conta(s) atrasada(s)!', style: const TextStyle(color: expenseColor, fontWeight: FontWeight.w600)),
-                ),
-              for (final i in items.take(6))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(children: [
-                    Container(
-                      width: 44,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      decoration: BoxDecoration(
-                        color: (i.statusOn(today) == DueStatus.overdue ? expenseColor : debtColor).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(children: [
-                        Text('${i.date.day}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text(YearMonth.fromDate(i.date).shortLabel.split('/').first, style: t.labelSmall),
-                      ]),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(i.title, overflow: TextOverflow.ellipsis),
-                        Text(i.subtitle, style: t.bodySmall, overflow: TextOverflow.ellipsis),
-                      ]),
-                    ),
-                    Text(brl(i.amount), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ]),
-                ),
-              if (items.length > 6) Text('+ ${items.length - 6} outras', style: t.bodySmall),
-            ]),
+      title: 'Precisa de você',
+      trailing: TextButton.icon(
+        onPressed: () => widget.onNavigate(1),
+        iconAlignment: IconAlignment.end,
+        icon: const Icon(Icons.arrow_forward, size: 18),
+        label: const Text('Ver agenda'),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          pending == 0
+              ? 'Tudo em dia. Nada vence nos próximos 7 dias.'
+              : pending == 1
+                  ? '1 coisa para resolver'
+                  : '$pending coisas para resolver',
+          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        ...rows,
+        if (bills.length > _shown)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('+ ${bills.length - _shown} na agenda', style: t.bodySmall),
+          ),
+      ]),
     );
   }
 }

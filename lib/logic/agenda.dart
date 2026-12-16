@@ -20,6 +20,9 @@ class DueItem {
   /// Objeto de origem (Expense, CreditCard, Debt ou Income) para marcar como pago.
   final Object source;
 
+  /// Mês em que o item é marcado como pago (`AppState.toggleDue(source, month)`).
+  final YearMonth month;
+
   const DueItem({
     required this.kind,
     required this.date,
@@ -28,6 +31,7 @@ class DueItem {
     required this.amount,
     required this.paid,
     required this.source,
+    required this.month,
   });
 
   bool get isIncome => kind == DueKind.income;
@@ -63,6 +67,7 @@ List<DueItem> dueItems(FinanceCalculator calc, YearMonth ym) {
       amount: v,
       paid: i.receivedMonths.contains(ym.key),
       source: i,
+      month: ym,
     ));
   }
 
@@ -79,6 +84,7 @@ List<DueItem> dueItems(FinanceCalculator calc, YearMonth ym) {
       amount: o.amount,
       paid: o.paid,
       source: e,
+      month: ym,
     ));
   }
 
@@ -94,6 +100,7 @@ List<DueItem> dueItems(FinanceCalculator calc, YearMonth ym) {
       amount: entry.value,
       paid: card.paidMonths.contains(ym.key),
       source: card,
+      month: ym,
     ));
   }
 
@@ -108,6 +115,7 @@ List<DueItem> dueItems(FinanceCalculator calc, YearMonth ym) {
       amount: d.actualFor(ym),
       paid: d.paidMonths.contains(ym.key),
       source: d,
+      month: ym,
     ));
   }
 
@@ -129,3 +137,11 @@ List<DueItem> upcomingBills(FinanceCalculator calc, DateTime today, {int days = 
   ].where((i) => !i.date.isAfter(limit)).toList()
     ..sort((a, b) => a.date.compareTo(b.date));
 }
+
+/// Contas atrasadas ou que vencem hoje, ainda em aberto (o contador da Agenda no menu).
+int urgentBillCount(FinanceCalculator calc, DateTime today) => upcomingBills(calc, today, days: 0).length;
+
+/// Gastos do mês sem categoria (a categoria foi apagada ou nunca existiu), sem repetir o mesmo gasto.
+List<Expense> uncategorized(MonthSummary m) => {
+      for (final o in [...m.fixed.orphans, ...m.variable.orphans]) o.expense,
+    }.toList();
