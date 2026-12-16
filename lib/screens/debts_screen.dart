@@ -62,12 +62,20 @@ class DebtsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (debts.isEmpty)
-                  const Card(
+                  Card(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(24),
                       child: EmptyState(
                         icon: Icons.credit_score_outlined,
-                        message: 'Nenhuma dívida cadastrada.\nCadastre financiamentos, empréstimos e acordos para saber quando terminam.',
+                        tint: debtColor,
+                        title: 'Nenhuma dívida cadastrada',
+                        message: 'Cadastre financiamentos, empréstimos e acordos para ver em que mês fica livre '
+                            'e quanto economiza adiantando parcelas. Sem dívidas? Melhor ainda: esta tela fica assim.',
+                        action: FilledButton.icon(
+                          onPressed: () => showFormSheet(context, const DebtForm()),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Adicionar dívida'),
+                        ),
                       ),
                     ),
                   )
@@ -92,8 +100,7 @@ class DebtsScreen extends StatelessWidget {
                       );
                     },
                   ),
-                const SizedBox(height: 12),
-                add,
+                if (debts.isNotEmpty) ...[const SizedBox(height: 12), add],
                 if (finished.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   Text('Quitadas', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),

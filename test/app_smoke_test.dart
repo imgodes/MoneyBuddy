@@ -18,6 +18,7 @@ void main() {
     await initializeDateFormatting('pt_BR');
     final state = AppState();
     await state.load();
+    state.finishOnboarding(); // pula o assistente inicial
 
     await tester.pumpWidget(MultiProvider(
       providers: [

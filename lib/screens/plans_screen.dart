@@ -112,10 +112,10 @@ class _PlansScreenState extends State<PlansScreen> {
                       padding: const EdgeInsets.all(24),
                       child: EmptyState(
                         icon: Icons.flag_outlined,
-                        message:
-                            'Nenhum plano de compra ainda.\n'
-                            'Planeje uma viagem, um notebook ou qualquer compra grande: o app mostra quanto ela vai pesar '
-                            'no orçamento e quanto guardar por mês numa caixinha para pagar sem aperto.',
+                        tint: planColor,
+                        title: 'Planeje uma compra grande',
+                        message: 'Diga o que quer comprar e quando: viagem, notebook, sofá. O app mostra quanto ela vai pesar '
+                            'no orçamento e compara à vista, parcelado ou juntando numa caixinha.',
                         action: FilledButton.icon(
                           onPressed: () => showFormSheet(context, const PlanForm()),
                           icon: const Icon(Icons.add),

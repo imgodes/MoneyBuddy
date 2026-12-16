@@ -296,6 +296,14 @@ class FinanceCalculator {
     return value;
   }
 
+  /// Saldo inicial de [ym] calculado pelo mês anterior (saldo inicial dele + resultado real), sem olhar o
+  /// valor informado em [ym]. Null se não há saldo inicial antes de [ym].
+  double? calculatedOpening(YearMonth ym) {
+    final prev = ym.add(-1);
+    final o = openingBalance(prev);
+    return o == null ? null : o + month(prev).balanceActual;
+  }
+
   /// Total de cada fatura de cartão que vence em [ym].
   Map<CreditCard, double> cardInvoices(YearMonth ym) {
     final out = <CreditCard, double>{};
@@ -313,10 +321,11 @@ class FinanceCalculator {
   double portfolioInvested(YearMonth ref) =>
       data.investments.fold(0.0, (s, i) => s + performanceOf(i, ref).invested);
 
-  /// Projeção mês a mês a partir de [from] por [months] meses.
+  /// Projeção mês a mês a partir de [from] por [months] meses, partindo do saldo inicial de [from]
+  /// (o mesmo do Início). Assim o fim do mês atual bate com o "Fim do mês previsto" do Início.
   List<ProjectionRow> projection(YearMonth from, int months) {
     final rows = <ProjectionRow>[];
-    var cash = data.settings.currentCash;
+    var cash = openingBalance(from) ?? 0;
     final invValues = {for (final i in data.investments) i.id: performanceOf(i, from.add(-1)).currentValue};
 
     for (var k = 0; k < months; k++) {

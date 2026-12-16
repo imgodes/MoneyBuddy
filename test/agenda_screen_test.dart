@@ -22,6 +22,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final s = AppState();
     await s.load();
+    s.finishOnboarding(); // pula o assistente inicial
     final today = DateTime.now();
     final ym = YearMonth.now();
     s.data = AppData(

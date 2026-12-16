@@ -212,7 +212,7 @@ AppData demoData() {
         savingsId: 'cx-sofa',
       ),
     ],
-    settings: Settings(currentCash: 4200, birthYear: 1995),
+    settings: Settings(birthYear: 1995),
     openingBalances: {k(0): 1250},
   );
 }

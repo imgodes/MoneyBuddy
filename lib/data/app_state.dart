@@ -39,6 +39,9 @@ class AppState extends ChangeNotifier {
   YearMonth selectedMonth = YearMonth.now();
   bool loaded = false;
 
+  /// Mostra o assistente inicial: decidido ao abrir (não some enquanto a pessoa preenche).
+  bool onboarding = false;
+
   SharedPreferences? _prefs;
   Timer? _saveTimer;
   FinanceCalculator? _calc;
@@ -83,8 +86,27 @@ class AppState extends ChangeNotifier {
       data = _seed();
     }
     if (data.plans.isNotEmpty) _ensurePlanCategory();
+    onboarding = _needsOnboarding();
     loaded = true;
     _changed(save: raw == null);
+  }
+
+  /// Só quem ainda não tem nada seu no app vê o assistente: quem já usava vê só os Primeiros passos.
+  bool _needsOnboarding() =>
+      !data.settings.onboardingDone &&
+      data.incomes.isEmpty &&
+      data.expenses.isEmpty &&
+      data.cards.isEmpty &&
+      data.debts.isEmpty &&
+      data.investments.isEmpty &&
+      data.plans.isEmpty &&
+      data.openingBalances.isEmpty;
+
+  /// Fecha o assistente ("Ir para o Início" ou "Fazer depois"), mantendo o que já foi preenchido.
+  void finishOnboarding() {
+    onboarding = false;
+    data.settings.onboardingDone = true;
+    _changed();
   }
 
   AppData _seed() {
@@ -546,12 +568,26 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  void updateSettings({double? currentCash, double? inflationRate, int? birthYear, String? themeMode, DateTime? lastBackup}) {
-    if (currentCash != null) data.settings.currentCash = currentCash;
+  void updateSettings({double? inflationRate, int? birthYear, String? themeMode, DateTime? lastBackup}) {
     if (birthYear != null) data.settings.birthYear = birthYear;
     if (inflationRate != null) data.settings.inflationRate = inflationRate;
     if (themeMode != null) data.settings.themeMode = themeMode;
     if (lastBackup != null) data.settings.lastBackup = lastBackup;
+    _changed();
+  }
+
+  /// Estado da lista "Primeiros passos" do Início e dos balões de ajuda.
+  void updateFirstSteps({bool? done, bool? hidden, bool? tipsOff}) {
+    if (done != null) data.settings.firstStepsDone = done;
+    if (hidden != null) data.settings.firstStepsHidden = hidden;
+    if (tipsOff != null) data.settings.tipsOff = tipsOff;
+    _changed();
+  }
+
+  /// Marca ou desmarca à mão um passo da lista "Primeiros passos".
+  void setFirstStepChecked(String id, bool checked) {
+    final set = data.settings.firstStepsChecked;
+    checked ? set.add(id) : set.remove(id);
     _changed();
   }
 
@@ -560,11 +596,14 @@ class AppState extends ChangeNotifier {
 
   void importJson(String raw) {
     data = AppData.fromJson(jsonDecode(raw));
+    onboarding = false;
     _changed();
   }
 
+  /// Apaga tudo e volta ao começo, com o assistente inicial.
   void resetAll() {
     data = _seed();
+    onboarding = true;
     _changed();
   }
 }

@@ -30,7 +30,7 @@ void main() {
         debts: [
           Debt(id: 'd', name: 'Empréstimo', monthlyPayment: 500, totalInstallments: 2, firstMonth: jan),
         ],
-        settings: Settings(currentCash: 1000),
+        openingBalances: {jan.key: 1000},
       );
 
   List<double> diff(List<Adjustment> adj, {int months = 4}) =>

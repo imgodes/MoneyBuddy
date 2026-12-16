@@ -49,7 +49,7 @@ class _HomeShellState extends State<HomeShell> {
     const _Dest('Lançamentos', Icons.swap_vert, Icons.swap_vert_circle, EntriesScreen()),
     _Dest('Dívidas', Icons.credit_score_outlined, Icons.credit_score, DebtsScreen(onNavigate: _go)),
     _Dest('Investimentos', Icons.trending_up_outlined, Icons.trending_up, InvestmentsScreen(onNavigate: _go)),
-    const _Dest('Futuro', Icons.auto_graph_outlined, Icons.auto_graph, ProjectionScreen(), showMonth: false),
+    _Dest('Futuro', Icons.auto_graph_outlined, Icons.auto_graph, ProjectionScreen(onNavigate: _go), showMonth: false),
     const _Dest('Planos', Icons.flag_outlined, Icons.flag, PlansScreen()),
   ];
 

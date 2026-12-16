@@ -80,6 +80,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final s = AppState();
     await s.load();
+    s.finishOnboarding(); // pula o assistente inicial
     s.data = data()..openingBalances[YearMonth.now().key] = 100;
     // Os dados de exemplo são de dezembro de 2026; o teste usa o mês atual.
     final ym = YearMonth.now();

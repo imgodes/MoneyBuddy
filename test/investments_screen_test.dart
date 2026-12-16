@@ -124,7 +124,7 @@ void main() {
     empty.data = AppData();
     await open(tester, empty, const Size(400, 900));
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('Nenhum investimento cadastrado'), findsOneWidget);
+    expect(find.text('Comece a acompanhar o que você guarda'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
 }

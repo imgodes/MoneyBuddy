@@ -19,6 +19,13 @@ import '../widgets/common.dart';
 /// O que já está no app é mesclado: lançamentos iguais não duplicam, os lançados à mão (ou vindos de
 /// outro arquivo da mesma fatura) são reconhecidos, e o que foi importado antes mas sumiu do arquivo
 /// aparece para o usuário decidir se exclui.
+/// Abre a importação e, ao voltar com lançamentos importados, mostra o resumo.
+Future<void> openImport(BuildContext context) async {
+  final msg = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const ImportScreen()));
+  if (msg == null || !context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+}
+
 class ImportScreen extends StatefulWidget {
   /// Fatura já lida (nome do arquivo, conteúdo), para abrir direto na revisão. Usado em testes.
   @visibleForTesting

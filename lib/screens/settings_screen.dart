@@ -18,7 +18,9 @@ import '../widgets/common.dart';
 
 /// Configurações: categorias e orçamento, cartões, aparência e dados.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  /// Seção que abre visível: 0 categorias e orçamento, 1 cartões, 2 aparência e dados.
+  final int initialSection;
+  const SettingsScreen({super.key, this.initialSection = 0});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -33,6 +35,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     (Icons.credit_card_outlined, 'Cartões'),
     (Icons.tune, 'Aparência e dados'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSection > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _goTo(widget.initialSection);
+      });
+    }
+  }
 
   void _goTo(int i) {
     setState(() => _current = i);
@@ -830,15 +842,22 @@ class _GeneralSection extends StatelessWidget {
           ],
         ),
         _SettingRow(
-          title: 'Saldo em conta hoje',
-          subtitle: const Text('Ponto de partida da projeção em Futuro'),
+          title: 'Primeiros passos',
+          subtitle: Text(
+            st.firstStepsDone || st.firstStepsHidden
+                ? 'A lista do Início que ensina a montar o seu mês está fechada'
+                : 'A lista do Início que ensina a montar o seu mês está aberta',
+          ),
           actions: [
             OutlinedButton(
-              onPressed: () async {
-                final v = await askMoney(context, 'Saldo em conta hoje', initial: st.currentCash);
-                if (v != null) s.updateSettings(currentCash: v);
-              },
-              child: Text(brl(st.currentCash)),
+              onPressed: st.firstStepsDone || st.firstStepsHidden
+                  ? () {
+                      s.updateFirstSteps(done: false, hidden: false);
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(const SnackBar(content: Text('Primeiros passos de volta no Início')));
+                    }
+                  : null,
+              child: const Text('Mostrar no Início'),
             ),
           ],
         ),
@@ -863,7 +882,7 @@ class _GeneralSection extends StatelessWidget {
           ),
           actions: [
             OutlinedButton.icon(
-              onPressed: () => _restoreBackup(context, s),
+              onPressed: () => restoreBackup(context, s),
               icon: const Icon(Icons.paste, size: 18),
               label: const Text('Restaurar backup'),
             ),
@@ -947,7 +966,8 @@ class _GeneralSection extends StatelessWidget {
   }
 }
 
-Future<void> _restoreBackup(BuildContext context, AppState s) async {
+/// Cola o JSON de um backup e substitui todos os dados.
+Future<void> restoreBackup(BuildContext context, AppState s) async {
   final ctrl = TextEditingController();
   final ok = await showDialog<bool>(
     context: context,

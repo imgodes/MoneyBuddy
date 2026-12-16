@@ -276,6 +276,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final s = AppState();
       await s.load();
+      s.finishOnboarding(); // pula o assistente inicial
       s.addExpenses([
         Expense(
           id: 'm',
@@ -301,6 +302,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final s = AppState();
     await s.load();
+    s.finishOnboarding(); // pula o assistente inicial
     final ym = YearMonth.now();
     s.upsertCard(CreditCard(id: 'a', name: 'Cartão A', closingDay: 28, dueDay: 28, color: 0xFF5C6BC0, spendLimit: 500));
     s.upsertCard(CreditCard(id: 'b', name: 'Cartão B', closingDay: 28, dueDay: 28, color: 0xFF00A868, spendLimit: 100));
@@ -351,6 +353,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final s = AppState();
     await s.load();
+    s.finishOnboarding(); // pula o assistente inicial
     s.upsertCard(CreditCard(id: 'itau', name: 'Itaú', closingDay: 26, dueDay: 2, color: 0xFFEC7000));
     s.addExpenses([
       // Lançado à mão antes de importar.

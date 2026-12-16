@@ -16,22 +16,8 @@ import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'dashboard_cards.dart';
-
-Future<void> _editOpening(BuildContext context, AppState s, YearMonth ym, double? current, bool informed) async {
-  final v = await askMoney(
-    context,
-    'Saldo da conta no início de ${ym.label}',
-    initial: current,
-    allowNegative: true,
-    message: 'Quanto havia na conta corrente no primeiro dia do mês, antes de entrar o salário e de pagar as contas.\n'
-        'Os meses seguintes são calculados a partir dele (saldo inicial + receitas − saídas).',
-    extraAction: informed
-        ? Builder(builder: (c) => TextButton(onPressed: () => Navigator.pop(c, double.nan), child: const Text('Remover')))
-        : null,
-  );
-  if (v == null) return;
-  s.setOpeningBalance(ym, v.isNaN ? null : v);
-}
+import 'first_steps_card.dart';
+import 'opening_balance.dart';
 
 class DashboardScreen extends StatelessWidget {
   final ValueChanged<int> onNavigate;
@@ -70,7 +56,7 @@ class DashboardScreen extends StatelessWidget {
           : informed
               ? 'Informado por você'
               : 'Calculado do mês anterior',
-      onEditOpening: () => _editOpening(context, s, ym, opening, informed),
+      onEditOpening: () => editOpeningBalance(context, s, ym),
       onExplain: showPending,
     );
     final needs = _NeedsYouCard(summary: m, ym: ym, onNavigate: onNavigate);
@@ -89,12 +75,19 @@ class DashboardScreen extends StatelessWidget {
     final pie = SectionCard(title: 'Para onde vai o dinheiro', child: _CategoryPie(summary: m));
     final installmentsCard = InstallmentsCard(summary: installments, timeline: timeline);
 
+    final today = YearMonth.now();
+    final firstStepsCard = FirstStepsCard(
+      onNavigate: onNavigate,
+      onEditCash: () => editOpeningBalance(context, s, today),
+    );
+
     const gap = SizedBox(width: 12, height: 12);
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 900;
       final List<Widget> children;
       if (wide) {
         children = [
+          firstStepsCard,
           IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(flex: 3, child: free),
@@ -119,6 +112,7 @@ class DashboardScreen extends StatelessWidget {
         ];
       } else {
         children = [
+          firstStepsCard,
           for (final w in [free, flow, needs, healthCard, budget, invoicesCard, categories, pie, installmentsCard]) ...[w, gap],
         ];
       }

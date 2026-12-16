@@ -49,7 +49,7 @@ void main() {
         ),
       ],
     );
-    s.updateSettings(currentCash: 5000);
+    s.setOpeningBalance(ym, 5000);
     s.setMonth(ym);
     return s;
   }
@@ -88,7 +88,7 @@ void main() {
     expect(find.text('Deixar como está'), findsOneWidget);
     expect(find.text('Sai + aportes'), findsOneWidget);
     expect(find.text('Ver os 24 meses'), findsOneWidget);
-    expect(find.textContaining('Em conta hoje: R\$'), findsOneWidget);
+    expect(find.textContaining('Saldo inicial de '), findsOneWidget);
 
     await tap(tester, find.text('5 anos'));
     expect(find.text('Se tudo seguir como está, em ${monthYear(ym.add(59))} você terá'), findsOneWidget);

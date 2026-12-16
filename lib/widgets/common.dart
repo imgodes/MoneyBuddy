@@ -430,23 +430,71 @@ Future<YearMonth?> pickMonth(BuildContext context, YearMonth initial, {String? t
   );
 }
 
+/// Tela ou lista vazia. Com [title], é o estado vazio que ensina: ícone na cor da tela ([tint]), título,
+/// para que serve a tela ([message]) e a primeira ação ([action], de preferência um FilledButton) com uma
+/// alternativa ([secondary]). Sem [title], é o aviso simples e cinza (busca sem resultado, dia sem contas).
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String message;
   final Widget? action;
-  const EmptyState({super.key, required this.icon, required this.message, this.action});
+  final String? title;
+  final Color? tint;
+  final Widget? secondary;
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.message,
+    this.action,
+    this.title,
+    this.tint,
+    this.secondary,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme.outline;
+    final scheme = Theme.of(context).colorScheme;
+    if (title == null) {
+      final c = scheme.outline;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+        child: Column(children: [
+          Icon(icon, size: 40, color: c),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center, style: TextStyle(color: c)),
+          if (action != null) ...[const SizedBox(height: 12), action!],
+        ]),
+      );
+    }
+    final t = Theme.of(context).textTheme;
+    final ink = tint ?? scheme.primary;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
-      child: Column(children: [
-        Icon(icon, size: 40, color: c),
-        const SizedBox(height: 8),
-        Text(message, textAlign: TextAlign.center, style: TextStyle(color: c)),
-        if (action != null) ...[const SizedBox(height: 12), action!],
-      ]),
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(color: ink.withValues(alpha: 0.14), shape: BoxShape.circle),
+              child: Icon(icon, size: 32, color: ink),
+            ),
+            const SizedBox(height: 12),
+            Text(title!, textAlign: TextAlign.center, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text(message, textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+            if (action != null || secondary != null) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [?action, ?secondary],
+              ),
+            ],
+          ]),
+        ),
+      ),
     );
   }
 }

@@ -33,7 +33,7 @@ O botão **Novo lançamento** abre um diálogo rápido: escolha **Gasto** ou **R
 
 - **Livre para gastar**: o que sobra no mês depois de tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria, as dívidas e a meta de investimentos), com o valor por dia até o fim do mês. Embaixo, como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra. Em mês encerrado, mostra quanto sobrou.
 - **Entrou, saiu e na conta agora**: receitas (e resgates das caixinhas), gastos comparados com o orçado e o saldo real, com o saldo previsto para o fim do mês. Toque em **Na conta agora** ou em **Ainda falta sair** para ver o que o previsto ainda conta como saída e tirar o que você não vai mais gastar.
-- **Saldo inicial**: quanto havia na conta no início do mês (toque para informar). Os meses seguintes são calculados sozinhos a partir dele.
+- **Saldo inicial**: quanto havia na conta no início do mês (toque para informar). É o único saldo que você informa: o **Na conta agora**, os meses seguintes e a projeção do Futuro são calculados a partir dele. Se você informar um valor diferente do calculado pelo mês anterior, o app avisa a diferença.
 - **Precisa de você**: contas atrasadas ou que vencem nos próximos 7 dias, com o botão **Paguei** (e **Desfazer**), e os lançamentos sem categoria, com o botão **Categorizar**.
 - **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
 - **Orçamento do mês** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta ou quanto passou.
@@ -144,7 +144,7 @@ Botão **Importar fatura** no menu. Três etapas: escolher o arquivo, revisar e 
 
 ![Futuro](docs/screenshots/futuro.png)
 
-- **Se tudo seguir como está**: quanto você terá em 1, 2, 5 ou 10 anos, dividido entre investimentos e dinheiro em conta, com o gráfico da evolução. A projeção parte do saldo em conta de hoje, que você edita ali mesmo.
+- **Se tudo seguir como está**: quanto você terá em 1, 2, 5 ou 10 anos, dividido entre investimentos e dinheiro em conta, com o gráfico da evolução. A projeção parte do saldo inicial deste mês, o mesmo do Início, e dá para editar ali mesmo.
 - **Quando o orçamento alivia**: os meses em que parcelas e dívidas terminam e quanto isso libera por mês.
 - **Quanto vou ter em 10 anos?**: juros compostos a partir da sua carteira, com atalho para o simulador completo e para **Independência financeira**.
 
@@ -178,7 +178,7 @@ Uma página só, com um menu lateral para pular entre as seções (em janela est
 
 - **Categorias e orçamento**: o orçamento mensal de cada categoria se edita **direto na lista** (os meses com valor próprio continuam como estão). Mostra o total por grupo e quanto da renda sobra para dívidas e investimentos. Categorias personalizáveis por grupo, com cor e ordem arrastável; *Compras planejadas* vem dos seus planos.
 - **Cartões** com dia de fechamento e de vencimento e, opcionalmente, o dia em que você paga e um limite de gasto por fatura, com quanto a fatura do mês já usou.
-- **Aparência e dados**: tema **Sistema, Claro ou Escuro**, saldo em conta de hoje, inflação usada nos simuladores, backup (copiar e restaurar o JSON, com a data do último) e apagar todos os dados.
+- **Aparência e dados**: tema **Sistema, Claro ou Escuro**, a lista **Primeiros passos** do Início, inflação usada nos simuladores, backup (copiar e restaurar o JSON, com a data do último) e apagar todos os dados.
 - **Atualizações**: o app verifica novas versões no GitHub e se atualiza sozinho (ver [Download](#download)).
 
 Os dados ficam salvos **só no seu computador** (shared_preferences); nada é enviado para servidores.

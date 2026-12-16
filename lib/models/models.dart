@@ -609,9 +609,6 @@ class PurchasePlan {
 }
 
 class Settings {
-  /// Saldo em conta corrente hoje — ponto de partida da projeção.
-  double currentCash;
-
   /// Inflação anual estimada (para valores reais nas simulações).
   double inflationRate;
 
@@ -624,22 +621,55 @@ class Settings {
   /// Quando o backup foi copiado pela última vez.
   DateTime? lastBackup;
 
-  Settings({this.currentCash = 0, this.inflationRate = 0.045, this.birthYear, this.themeMode = 'system', this.lastBackup});
+  /// Lista "Primeiros passos" do Início encerrada (concluída ou "Já conheço tudo"). Não volta sozinha.
+  bool firstStepsDone;
+
+  /// Lista "Primeiros passos" escondida por agora: o Início mostra só uma linha para reabrir.
+  bool firstStepsHidden;
+
+  /// Passos marcados à mão como feitos (ex.: "não tenho cartão"). Os demais vêm dos dados.
+  Set<String> firstStepsChecked;
+
+  /// Balões de ajuda das telas desligados.
+  bool tipsOff;
+
+  /// Assistente inicial concluído ou deixado para depois (não aparece de novo).
+  bool onboardingDone;
+
+  Settings({
+    this.inflationRate = 0.045,
+    this.birthYear,
+    this.themeMode = 'system',
+    this.lastBackup,
+    this.firstStepsDone = false,
+    this.firstStepsHidden = false,
+    Set<String>? firstStepsChecked,
+    this.tipsOff = false,
+    this.onboardingDone = false,
+  }) : firstStepsChecked = firstStepsChecked ?? {};
 
   Map<String, dynamic> toJson() => {
-        'currentCash': currentCash,
         'inflationRate': inflationRate,
         'birthYear': birthYear,
         'themeMode': themeMode,
         if (lastBackup != null) 'lastBackup': lastBackup!.toIso8601String(),
+        if (firstStepsDone) 'firstStepsDone': true,
+        if (firstStepsHidden) 'firstStepsHidden': true,
+        if (firstStepsChecked.isNotEmpty) 'firstStepsChecked': firstStepsChecked.toList()..sort(),
+        if (tipsOff) 'tipsOff': true,
+        if (onboardingDone) 'onboardingDone': true,
       };
 
   factory Settings.fromJson(Map<String, dynamic>? j) => Settings(
-        currentCash: (j?['currentCash'] as num?)?.toDouble() ?? 0,
         inflationRate: (j?['inflationRate'] as num?)?.toDouble() ?? 0.045,
         birthYear: j?['birthYear'] as int?,
         themeMode: switch (j?['themeMode']) { 'light' => 'light', 'dark' => 'dark', _ => 'system' },
         lastBackup: DateTime.tryParse(j?['lastBackup'] as String? ?? ''),
+        firstStepsDone: j?['firstStepsDone'] == true,
+        firstStepsHidden: j?['firstStepsHidden'] == true,
+        firstStepsChecked: ((j?['firstStepsChecked'] as List?) ?? []).whereType<String>().toSet(),
+        tipsOff: j?['tipsOff'] == true,
+        onboardingDone: j?['onboardingDone'] == true,
       );
 }
 
@@ -704,9 +734,19 @@ class AppData {
       investments: list('investments', Investment.fromJson),
       plans: list('plans', PurchasePlan.fromJson),
       settings: Settings.fromJson(j['settings'] == null ? null : Map<String, dynamic>.from(j['settings'])),
-      openingBalances: {
-        for (final e in ((j['openingBalances'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toDouble(),
-      },
+      openingBalances: _openingBalances(j),
     );
+  }
+
+  /// Saldos iniciais do backup. Backups até a 1.9 tinham também "Saldo em conta hoje" (settings.currentCash),
+  /// que a projeção usava como saldo do início do mês atual: sem nenhum saldo inicial informado, ele vira o
+  /// saldo inicial do mês atual; com algum informado, é descartado (o saldo inicial é a única fonte).
+  static Map<String, double> _openingBalances(Map<String, dynamic> j) {
+    final out = <String, double>{
+      for (final e in ((j['openingBalances'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toDouble(),
+    };
+    final legacy = ((j['settings'] as Map?)?['currentCash'] as num?)?.toDouble() ?? 0;
+    if (out.isEmpty && legacy != 0) out[YearMonth.now().key] = legacy;
+    return out;
   }
 }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'data/app_state.dart';
 import 'screens/home_shell.dart';
+import 'screens/onboarding_screen.dart';
 import 'services/mac_migration.dart';
 import 'services/update_service.dart';
 import 'theme.dart';
@@ -72,7 +73,8 @@ class MoneyBuddyApp extends StatelessWidget {
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: const HomeShell(),
+      // Quem abre o app sem nada seu começa pelo assistente; quem já usava vai direto ao Início.
+      home: context.select<AppState, bool>((s) => s.onboarding) ? const OnboardingScreen() : const HomeShell(),
     );
   }
 }

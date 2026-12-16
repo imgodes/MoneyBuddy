@@ -41,20 +41,17 @@ class InvestmentsScreen extends StatelessWidget {
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      const EmptyState(
-                        icon: Icons.trending_up,
-                        message:
-                            'Nenhum investimento cadastrado.\n'
-                            'Cadastre suas aplicações e informe o saldo todo mês para ver quanto estão rendendo.',
-                      ),
-                      FilledButton.icon(
-                        onPressed: () => showFormSheet(context, const InvestmentForm()),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Investimento'),
-                      ),
-                    ],
+                  child: EmptyState(
+                    icon: Icons.trending_up,
+                    tint: investColor,
+                    title: 'Comece a acompanhar o que você guarda',
+                    message: 'Informe quanto tem investido e quanto quer aportar por mês. '
+                        'O app mostra o rendimento real e quanto falta para a meta.',
+                    action: FilledButton.icon(
+                      onPressed: () => showFormSheet(context, const InvestmentForm()),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Adicionar investimento'),
+                    ),
                   ),
                 ),
               ),

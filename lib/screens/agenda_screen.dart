@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../logic/agenda.dart';
+import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'expense_form.dart';
+import 'import_screen.dart';
 
 /// Título e subtítulo da Agenda no cabeçalho da janela larga.
 const agendaHeader = ('Agenda de contas', 'Ordenada pelo que precisa de atenção primeiro');
@@ -122,9 +125,18 @@ class _AgendaScreenState extends State<AgendaScreen> {
               ],
             ),
             if (all.isEmpty)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.event_available,
-                message: 'Nada por aqui.\nCadastre contas fixas (com o dia de vencimento), dívidas, cartões e receitas para vê-los na agenda.',
+                tint: brandColor,
+                title: 'Nenhuma conta para acompanhar ainda',
+                message: 'Aqui aparecem as contas do mês por urgência: atrasadas, vencendo hoje e nos próximos dias, '
+                    'cada uma com o botão Paguei. Contas fixas, faturas de cartão, dívidas e receitas entram sozinhas.',
+                action: FilledButton.icon(
+                  onPressed: () => showFormSheet(context, const ExpenseForm(initialGroup: ExpenseGroup.fixed)),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Adicionar conta fixa'),
+                ),
+                secondary: OutlinedButton(onPressed: () => openImport(context), child: const Text('Importar fatura')),
               )
             else if (visible.isEmpty)
               EmptyState(

@@ -13,10 +13,15 @@ import '../widgets/common.dart';
 import 'dashboard_cards.dart' show variableColor;
 import 'expense_form.dart';
 import 'import_screen.dart';
+import 'quick_entry.dart';
 
 /// Título e subtítulo de Lançamentos no cabeçalho da janela larga.
 (String, String) entriesHeader(YearMonth ym) =>
     ('Lançamentos', 'Tudo o que entrou e saiu em ${DateFormat('MMMM', 'pt_BR').format(ym.firstDay)}, por categoria');
+
+/// Mês sem nenhum gasto lançado (fixo ou variável).
+bool _noExpenses(MonthSummary m) =>
+    [m.fixed, m.variable].every((g) => g.orphans.isEmpty && g.lines.every((l) => l.occurrences.isEmpty));
 
 String _monthName(YearMonth ym) {
   final s = DateFormat('MMMM', 'pt_BR').format(ym.firstDay);
@@ -210,6 +215,25 @@ class _EntriesScreenState extends State<EntriesScreen> {
                 const SizedBox(height: 16),
                 toolbar,
                 const SizedBox(height: 12),
+                if (_tab != 0 && query.isEmpty && _noExpenses(m))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Card(
+                      child: EmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        tint: variableColor,
+                        title: 'Nenhum gasto em ${ym.label}',
+                        message: 'Registre os gastos do mês ou importe a fatura do cartão. '
+                            'Compra no cartão vai sozinha para a fatura certa, pelo dia de fechamento.',
+                        action: FilledButton.icon(
+                          onPressed: () => showFormSheet(context, const QuickEntryForm()),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Novo lançamento'),
+                        ),
+                        secondary: OutlinedButton(onPressed: () => openImport(context), child: const Text('Importar fatura')),
+                      ),
+                    ),
+                  ),
                 content,
               ],
             ),
@@ -1369,7 +1393,18 @@ class _IncomesView extends StatelessWidget {
             Text(summary, style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 8),
             if (incomes.isEmpty && withdrawals.isEmpty)
-              const EmptyState(icon: Icons.payments_outlined, message: 'Use "+ Receita" para adicionar seu salário.')
+              EmptyState(
+                icon: Icons.payments_outlined,
+                tint: incomeColor,
+                title: 'Nenhuma receita em ${ym.label}',
+                message: 'Cadastre o salário e outras entradas uma vez: as recorrentes se repetem todo mês '
+                    'e entram no Livre para gastar e na projeção do Futuro.',
+                action: FilledButton.icon(
+                  onPressed: () => showFormSheet(context, const IncomeForm()),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Cadastrar receita'),
+                ),
+              )
             else if (visibleIncomes.isEmpty && visibleWithdrawals.isEmpty)
               const EmptyState(icon: Icons.search_off, message: 'Nenhuma receita encontrada.')
             else

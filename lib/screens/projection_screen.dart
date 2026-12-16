@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +12,8 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'expense_form.dart';
+import 'opening_balance.dart';
 import 'scenario_tab.dart';
 import 'simulator_screen.dart';
 
@@ -19,7 +22,9 @@ const futureHeader = ('Futuro', 'Para onde o seu dinheiro está indo, e o que d�
 
 /// Tela "Futuro": projeção do patrimônio, quando o orçamento alivia, "E se...?" e simuladores.
 class ProjectionScreen extends StatefulWidget {
-  const ProjectionScreen({super.key});
+  /// Troca a aba do app (o estado vazio leva ao Início, com os Primeiros passos).
+  final ValueChanged<int>? onNavigate;
+  const ProjectionScreen({super.key, this.onNavigate});
 
   @override
   State<ProjectionScreen> createState() => _ProjectionScreenState();
@@ -70,9 +75,13 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    pair(projection, relief),
-                    const SizedBox(height: 12),
-                    whatIf,
+                    if (s.data.incomes.isEmpty)
+                      Card(child: _NoIncome(onNavigate: widget.onNavigate))
+                    else ...[
+                      pair(projection, relief),
+                      const SizedBox(height: 12),
+                      whatIf,
+                    ],
                     const SizedBox(height: 12),
                     // Os campos do simulador ficam lado a lado se o cartão tiver uns 480 px.
                     pair(_CompoundCard(wide: wide || c.maxWidth >= 530), independence),
@@ -83,6 +92,40 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Futuro sem renda cadastrada: a projeção não diria nada útil, então ensina o que falta.
+class _NoIncome extends StatelessWidget {
+  final ValueChanged<int>? onNavigate;
+  const _NoIncome({this.onNavigate});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: EmptyState(
+        icon: Icons.auto_graph,
+        tint: brandColor,
+        title: 'A projeção precisa da sua renda e das contas',
+        message: 'Com renda e contas fixas cadastradas, o Futuro mostra quanto você terá em 1, 2, 5 ou 10 anos '
+            'e os meses que fecham no vermelho.',
+        action: FilledButton.icon(
+          onPressed: () => showFormSheet(context, const IncomeForm()),
+          icon: const Icon(Icons.add),
+          label: const Text('Cadastrar renda'),
+        ),
+        secondary: onNavigate == null
+            ? null
+            : OutlinedButton(
+                onPressed: () {
+                  context.read<AppState>().updateFirstSteps(done: false, hidden: false);
+                  onNavigate!(0);
+                },
+                child: const Text('Ver Primeiros passos'),
+              ),
+      ),
     );
   }
 }
@@ -226,17 +269,9 @@ class _ProjectionCard extends StatelessWidget {
               spacing: 4,
               children: [
                 TextButton.icon(
-                  onPressed: () async {
-                    final v = await askMoney(
-                      context,
-                      'Saldo em conta hoje',
-                      initial: s.data.settings.currentCash,
-                      message: 'Soma das suas contas correntes (fora investimentos). A projeção parte dele.',
-                    );
-                    if (v != null) s.updateSettings(currentCash: v);
-                  },
+                  onPressed: () => editOpeningBalance(context, s, YearMonth.now()),
                   icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
-                  label: Text('Em conta hoje: ${brl(s.data.settings.currentCash)}'),
+                  label: Text(_openingLabel(s)),
                 ),
                 TextButton.icon(
                   onPressed: () => showDialog<void>(
@@ -249,7 +284,7 @@ class _ProjectionCard extends StatelessWidget {
                         '• Parcelas de dívidas até a última.\n'
                         '• Compras planejadas: a parte das parcelas que a caixinha não cobre (os resgates entram como receita).\n'
                         '• Aportes: meta mensal de cada investimento, rendendo a taxa esperada.\n'
-                        '• O dinheiro em conta parte do saldo de hoje.',
+                        '• O dinheiro em conta parte do saldo inicial deste mês, o mesmo do Início.',
                       ),
                       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendi'))],
                     ),
@@ -598,4 +633,12 @@ class _LinkCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Botão do saldo de partida da projeção: o saldo inicial do mês atual, o mesmo do Início.
+String _openingLabel(AppState s) {
+  final now = YearMonth.now();
+  final v = s.calc.openingBalance(now);
+  if (v == null) return 'Informar o saldo inicial do mês';
+  return 'Saldo inicial de ${DateFormat('MMMM', 'pt_BR').format(now.firstDay)}: ${brl(v)}';
 }
