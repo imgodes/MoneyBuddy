@@ -126,12 +126,18 @@ class CategoryLine {
   final double budget;
   final List<Occurrence> occurrences;
 
-  CategoryLine(this.category, this.budget, this.occurrences);
+  /// Mês que já terminou: o que não foi gasto não vai mais ser.
+  final bool closed;
+
+  CategoryLine(this.category, this.budget, this.occurrences, {this.closed = false});
 
   double get actual => occurrences.fold(0.0, (s, o) => s + o.amount);
 
-  /// Para projeção: o maior entre o orçado e o já comprometido.
-  double get expected => math.max(budget, actual);
+  /// Para projeção: o maior entre o orçado e o já comprometido (em mês encerrado, só o real).
+  double get expected => closed ? actual : math.max(budget, actual);
+
+  /// Orçado que ainda não foi gasto e que o "Saldo previsto" conta como saída.
+  double get unspent => expected - actual;
 }
 
 class GroupSummary {
@@ -161,6 +167,9 @@ class MonthSummary {
   /// Resgates de investimentos (ex.: caixinha pagando a parcela de uma compra planejada).
   final double investWithdrawn;
 
+  /// Mês que já terminou: o previsto passa a ser o real (nada mais vai acontecer nele).
+  final bool closed;
+
   MonthSummary({
     required this.month,
     required this.income,
@@ -171,6 +180,7 @@ class MonthSummary {
     required this.investPlanned,
     required this.investActual,
     this.investWithdrawn = 0,
+    this.closed = false,
   });
 
   double get expensesBudget => fixed.budget + variable.budget;
@@ -180,7 +190,22 @@ class MonthSummary {
   double get totalActual => fixed.actual + variable.actual + debtActual + investActual;
 
   /// Saída esperada: maior entre orçado e real por categoria + dívidas + aportes planejados.
-  double get totalExpected => fixed.expected + variable.expected + debtPlanned + math.max(investPlanned, investActual);
+  /// Em mês encerrado é o real.
+  double get totalExpected =>
+      closed ? totalActual : fixed.expected + variable.expected + debtPlanned + math.max(investPlanned, investActual);
+
+  /// Quanto do previsto ainda não aconteceu (orçado não gasto, dívida a pagar, aporte que falta).
+  double get pending => totalExpected - totalActual;
+
+  /// Categorias com orçado que ainda não foi gasto, da que mais falta para a que menos falta.
+  List<CategoryLine> get unspentLines =>
+      [...fixed.lines, ...variable.lines].where((l) => l.unspent > 0.004).toList()..sort((a, b) => b.unspent.compareTo(a.unspent));
+
+  /// Dívidas do mês ainda não pagas (em mês aberto).
+  double get debtPending => closed ? 0 : math.max(0, debtPlanned - debtActual);
+
+  /// Quanto falta aportar para a meta de investimentos do mês (em mês aberto).
+  double get investPending => closed ? 0 : math.max(0, investPlanned - investActual);
 
   /// Dinheiro que entra no mês: receitas + resgates.
   double get inflow => income + investWithdrawn;
@@ -226,6 +251,7 @@ class FinanceCalculator {
           c,
           c.id == PurchasePlan.categoryId ? planLoad(ym) : c.budgetFor(ym),
           occ.where((o) => o.expense.categoryId == c.id).toList(),
+          closed: ym < today,
         ),
     ];
     final orphans = occ.where((o) => !ids.contains(o.expense.categoryId)).toList();
@@ -253,6 +279,7 @@ class FinanceCalculator {
         investPlanned: investPlanned(ym),
         investActual: investActual(ym),
         investWithdrawn: investWithdrawn(ym),
+        closed: ym < today,
       );
 
   /// Saldo da conta no início de [ym]: o último saldo informado até [ym] somado ao resultado

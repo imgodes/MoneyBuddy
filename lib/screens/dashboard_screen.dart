@@ -101,7 +101,13 @@ class DashboardScreen extends StatelessWidget {
             value: base + m.balanceExpected,
             color: base + m.balanceExpected >= 0 ? incomeColor : expenseColor,
             icon: Icons.account_balance_wallet_outlined,
-            subtitle: 'Real até agora ${brl(base + m.balanceActual)}',
+            subtitle: m.closed
+                ? 'Mês encerrado: igual ao real'
+                : m.pending > 0.004
+                    ? 'Real ${brl(base + m.balanceActual)} · falta sair ${brl(m.pending)}'
+                    : 'Real até agora ${brl(base + m.balanceActual)}',
+            actionIcon: Icons.info_outline,
+            onTap: m.closed ? null : () => showDialog<void>(context: context, builder: (_) => _PendingDialog(ym: ym)),
           ),
         ]),
         const SizedBox(height: 16),
@@ -562,5 +568,98 @@ class _LimitBar extends StatelessWidget {
         ),
       ]),
     ]);
+  }
+}
+
+/// O que o "Saldo previsto" ainda conta como saída no mês: orçado não gasto por categoria (com o
+/// botão "Não vou gastar mais este mês"), dívidas a pagar e aporte que falta para a meta.
+class _PendingDialog extends StatelessWidget {
+  final YearMonth ym;
+  const _PendingDialog({required this.ym});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final m = s.calc.month(ym);
+    final t = Theme.of(context).textTheme;
+    final muted = t.bodySmall?.color?.withValues(alpha: 0.75);
+    final lines = m.unspentLines;
+    final base = s.calc.openingBalance(ym) ?? 0;
+    return AlertDialog(
+      title: Text('O que ainda falta sair em ${ym.label}'),
+      content: SizedBox(
+        width: 520,
+        child: m.pending <= 0.004
+            ? const Text('Nada. O saldo previsto já é igual ao real até agora.')
+            : ListView(shrinkWrap: true, children: [
+                Text(
+                  'O saldo previsto conta que você ainda vai gastar o que orçou e não gastou, pagar as dívidas '
+                  'do mês e completar a meta de investimento. Se já não vai gastar mais em uma categoria, '
+                  'tire esse valor só deste mês.',
+                  style: t.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                for (final l in lines)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.circle, size: 14, color: Color(l.category.color)),
+                    title: Text(l.category.name),
+                    subtitle: Text('Orçado ${brl(l.budget)} · gasto ${brl(l.actual)}', style: TextStyle(color: muted)),
+                    trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                      Text(brl(l.unspent), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      if (l.category.id == PurchasePlan.categoryId)
+                        Tooltip(
+                          message: 'Vem das parcelas dos planos de compra',
+                          child: Icon(Icons.flag_outlined, size: 18, color: muted),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: () => s.setCategoryBudget(l.category, l.actual, onlyMonth: ym),
+                          child: const Text('Não vou gastar mais'),
+                        ),
+                    ]),
+                  ),
+                if (m.debtPending > 0.004)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.credit_score, size: 18, color: debtColor),
+                    title: const Text('Dívidas'),
+                    subtitle: Text('Parcelas do mês ainda não pagas (marque como pagas em Dívidas)', style: TextStyle(color: muted)),
+                    trailing: Text(brl(m.debtPending), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                if (m.investPending > 0.004)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.trending_up, size: 18, color: investColor),
+                    title: const Text('Investimentos'),
+                    subtitle: Text(
+                      'Falta para a meta de ${brl(m.investPlanned)} (lance os aportes em Investimentos)',
+                      style: TextStyle(color: muted),
+                    ),
+                    trailing: Text(brl(m.investPending), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                const Divider(),
+                for (final (label, value, bold) in [
+                  ('Real até agora', base + m.balanceActual, false),
+                  ('Ainda a sair', -m.pending, false),
+                  ('Saldo previsto', base + m.balanceExpected, true),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(children: [
+                      Expanded(child: Text(label, style: bold ? const TextStyle(fontWeight: FontWeight.w600) : null)),
+                      Text(
+                        brl(value),
+                        style: TextStyle(
+                          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                          color: bold ? (value >= 0 ? incomeColor : expenseColor) : null,
+                        ),
+                      ),
+                    ]),
+                  ),
+              ]),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+    );
   }
 }

@@ -70,7 +70,19 @@ class StatTile extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onTap;
 
-  const StatTile({super.key, required this.label, required this.value, this.color, this.subtitle, this.icon, this.onTap});
+  /// Ícone no canto quando o tile é tocável (padrão: lápis de editar).
+  final IconData actionIcon;
+
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color,
+    this.subtitle,
+    this.icon,
+    this.onTap,
+    this.actionIcon = Icons.edit_outlined,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +97,7 @@ class StatTile extends StatelessWidget {
             Row(children: [
               if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 6)],
               Expanded(child: Text(label, style: t.bodySmall, overflow: TextOverflow.ellipsis)),
-              if (onTap != null) Icon(Icons.edit_outlined, size: 14, color: t.bodySmall?.color),
+              if (onTap != null) Icon(actionIcon, size: 14, color: t.bodySmall?.color),
             ]),
             const SizedBox(height: 6),
             FittedBox(
@@ -93,10 +105,18 @@ class StatTile extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Text(brl(value), style: t.titleLarge?.copyWith(color: color, fontWeight: FontWeight.w600)),
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(subtitle!, style: t.bodySmall?.copyWith(color: t.bodySmall?.color?.withValues(alpha: 0.7))),
-            ],
+            const SizedBox(height: 2),
+            // Espaço de duas linhas sempre reservado, para os tiles do grid terem a mesma altura.
+            Stack(children: [
+              Text(' \n ', style: t.bodySmall),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodySmall?.copyWith(color: t.bodySmall?.color?.withValues(alpha: 0.7)),
+                ),
+            ]),
           ]),
         ),
       ),
@@ -116,7 +136,20 @@ class TileGrid extends StatelessWidget {
       final cols = (c.maxWidth / minTileWidth).floor().clamp(1, children.length);
       const gap = 12.0;
       final w = (c.maxWidth - gap * (cols - 1)) / cols;
-      return Wrap(spacing: gap, runSpacing: gap, children: [for (final ch in children) SizedBox(width: w, child: ch)]);
+      // Linhas com altura igual: cada tile estica até o mais alto da linha.
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (var i = 0; i < children.length; i += cols) ...[
+          if (i > 0) const SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var j = i; j < i + cols && j < children.length; j++) ...[
+                if (j > i) const SizedBox(width: gap),
+                SizedBox(width: w, child: children[j]),
+              ],
+            ]),
+          ),
+        ],
+      ]);
     });
   }
 }

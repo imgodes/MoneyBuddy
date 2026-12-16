@@ -1,0 +1,130 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:money_buddy/data/app_state.dart';
+import 'package:money_buddy/logic/finance.dart';
+import 'package:money_buddy/main.dart';
+import 'package:money_buddy/models/models.dart';
+import 'package:money_buddy/services/update_service.dart';
+import 'package:money_buddy/utils/month.dart';
+import 'package:money_buddy/widgets/common.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUpAll(() async {
+    Intl.defaultLocale = 'pt_BR';
+    await initializeDateFormatting('pt_BR');
+  });
+
+  final dec = YearMonth(2026, 12);
+  AppData data() => AppData(
+    categories: [
+      Category(id: 'lazer', name: 'Lazer', group: ExpenseGroup.variable, color: 0xFF42A5F5, monthlyBudget: 300),
+      Category(id: 'mercado', name: 'Mercado', group: ExpenseGroup.variable, color: 0xFFFFA726, monthlyBudget: 500),
+    ],
+    incomes: [Income(id: 's', description: 'Salário', amount: 2000, startMonth: YearMonth(2026, 1))],
+    expenses: [
+      Expense(
+        id: 'm1',
+        description: 'Feira',
+        group: ExpenseGroup.variable,
+        categoryId: 'mercado',
+        amount: 450,
+        date: DateTime(2026, 11, 5),
+      ),
+      Expense(
+        id: 'm2',
+        description: 'Feira',
+        group: ExpenseGroup.variable,
+        categoryId: 'mercado',
+        amount: 600,
+        date: DateTime(2026, 12, 5),
+      ),
+    ],
+    investments: [
+      Investment(
+        id: 'i',
+        name: 'Reserva',
+        type: 'CDB',
+        expectedAnnualRate: 0.1,
+        plannedMonthlyContribution: 200,
+        startMonth: YearMonth(2026, 1),
+      ),
+    ],
+  );
+
+  test('mês em aberto conta o orçado não gasto e o aporte que falta', () {
+    final m = FinanceCalculator(data(), today: dec).month(dec);
+    expect(m.closed, isFalse);
+    expect(m.unspentLines.map((l) => (l.category.name, l.unspent)), [('Lazer', 300.0)]); // Mercado já passou do orçado
+    expect(m.investPending, 200);
+    expect(m.pending, 500);
+    expect(m.balanceActual, 2000 - 600);
+    expect(m.balanceExpected, 2000 - 600 - 500);
+  });
+
+  test('mês que já acabou: previsto igual ao real', () {
+    final m = FinanceCalculator(data(), today: dec).month(YearMonth(2026, 11));
+    expect(m.closed, isTrue);
+    expect(m.pending, 0);
+    expect(m.unspentLines, isEmpty);
+    expect(m.balanceExpected, m.balanceActual);
+    expect(m.variable.lines.firstWhere((l) => l.category.id == 'lazer').expected, 0);
+  });
+
+  testWidgets('card explica o que falta e "Não vou gastar mais" tira só deste mês', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final s = AppState();
+    await s.load();
+    s.data = data()..openingBalances[YearMonth.now().key] = 100;
+    // Os dados de exemplo são de dezembro de 2026; o teste usa o mês atual.
+    final ym = YearMonth.now();
+    for (final e in s.data.expenses) {
+      e.date = DateTime(ym.year, ym.month, 5);
+    }
+    s.data.expenses.removeWhere((e) => e.id == 'm1');
+    s.setMonth(ym);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: s),
+          ChangeNotifierProvider(create: (_) => UpdateService()),
+        ],
+        child: const MoneyBuddyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('falta sair R\$ 500,00'), findsOneWidget);
+    await tester.tap(find.text('Saldo previsto'));
+    await tester.pumpAndSettle();
+    expect(find.text('O que ainda falta sair em ${ym.label}'), findsOneWidget);
+    expect(find.text('Lazer'), findsWidgets);
+    expect(find.text('Investimentos'), findsWidgets);
+
+    await tester.tap(find.text('Não vou gastar mais'));
+    await tester.pumpAndSettle();
+    final lazer = s.data.categories.firstWhere((c) => c.id == 'lazer');
+    expect(lazer.budgetFor(ym), 0);
+    expect(lazer.budgetFor(ym.add(1)), 300); // só neste mês
+    expect(find.text('Não vou gastar mais'), findsNothing);
+    expect(s.calc.month(ym).pending, 200); // sobra só o aporte
+
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('falta sair R\$ 200,00'), findsOneWidget);
+
+    // Os tiles do Resumo têm a mesma altura (com ou sem subtítulo).
+    final heights = tester
+        .widgetList<StatTile>(find.byType(StatTile))
+        .map((w) => tester.getSize(find.byWidget(w)).height)
+        .toSet();
+    expect(heights.length, 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
+}
