@@ -14,6 +14,7 @@ import 'entries_screen.dart';
 import 'quick_entry.dart';
 import 'import_screen.dart';
 import 'investments_screen.dart';
+import 'onboarding_screen.dart' show leaveExample;
 import 'plans_screen.dart';
 import 'projection_screen.dart';
 import 'settings_screen.dart';
@@ -107,6 +108,7 @@ class _HomeShellState extends State<HomeShell> {
           Expanded(
             child: Column(children: [
               const _UpdateBanner(),
+              const _ExampleBanner(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
                 child: Row(children: [
@@ -149,6 +151,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: Column(children: [
         const _UpdateBanner(),
+        const _ExampleBanner(),
         if (d.showMonth) const Center(child: MonthSelector()),
         Expanded(child: pages),
       ]),
@@ -351,6 +354,56 @@ class _MenuItem extends StatelessWidget {
       item = Tooltip(message: hint, child: item);
     }
     return Padding(padding: const EdgeInsets.symmetric(vertical: 1), child: item);
+  }
+}
+
+/// Aviso do modo de exemplo: nada ali é da pessoa, e "Começar com meus dados" apaga tudo. Fechar esconde só
+/// até reabrir o app.
+class _ExampleBanner extends StatefulWidget {
+  const _ExampleBanner();
+
+  @override
+  State<_ExampleBanner> createState() => _ExampleBannerState();
+}
+
+class _ExampleBannerState extends State<_ExampleBanner> {
+  bool _hidden = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = context.select<AppState, bool>((s) => s.data.settings.exampleData);
+    if (!on || _hidden) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final fg = scheme.onTertiaryContainer;
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: scheme.tertiaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+          child: Row(children: [
+            Icon(Icons.science_outlined, color: fg),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text.rich(
+                const TextSpan(children: [
+                  TextSpan(text: 'Você está explorando com dados de exemplo. ', style: TextStyle(fontWeight: FontWeight.w600)),
+                  TextSpan(text: 'Nada aqui é seu. Ao começar com os seus dados, tudo isto é apagado.'),
+                ]),
+                style: TextStyle(color: fg),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(onPressed: () => leaveExample(context), child: const Text('Começar com meus dados')),
+            IconButton(
+              tooltip: 'Esconder aviso de dados de exemplo',
+              icon: Icon(Icons.close, color: fg),
+              onPressed: () => setState(() => _hidden = true),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 }
 

@@ -12,6 +12,7 @@ import '../logic/plans.dart';
 import '../logic/scenario.dart';
 import '../models/models.dart';
 import '../utils/month.dart';
+import 'demo_data.dart';
 
 const _storageKey = 'money_buddy_data_v1';
 const _uuid = Uuid();
@@ -101,6 +102,16 @@ class AppState extends ChangeNotifier {
       data.investments.isEmpty &&
       data.plans.isEmpty &&
       data.openingBalances.isEmpty;
+
+  /// "Explorar com dados de exemplo": troca tudo pelos dados fictícios. Sair é [resetAll], que volta ao assistente.
+  void startExample() {
+    data = demoData()..settings.exampleData = true;
+    onboarding = false;
+    selectedMonth = YearMonth.now();
+    scenario.clear();
+    if (data.plans.isNotEmpty) _ensurePlanCategory();
+    _changed();
+  }
 
   /// Fecha o assistente ("Ir para o Início" ou "Fazer depois"), mantendo o que já foi preenchido.
   void finishOnboarding() {

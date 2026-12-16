@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'onboarding_screen.dart' show leaveExample;
 
 /// Configurações: categorias e orçamento, cartões, aparência e dados.
 class SettingsScreen extends StatefulWidget {
@@ -939,6 +940,12 @@ class _GeneralSection extends StatelessWidget {
           subtitle: const Text('Ao abrir o app'),
           actions: [Switch(value: u.autoCheck, onChanged: u.setAutoCheck)],
         ),
+        if (s.data.settings.exampleData)
+          _SettingRow(
+            title: 'Dados de exemplo',
+            subtitle: const Text('Tudo o que está no app agora é fictício.'),
+            actions: [OutlinedButton(onPressed: () => leaveExample(context), child: const Text('Começar com meus dados'))],
+          ),
         _SettingRow(
           title: 'Apagar todos os dados',
           subtitle: const Text('Não pode ser desfeito. Faça um backup antes.'),
@@ -953,6 +960,8 @@ class _GeneralSection extends StatelessWidget {
                   'Isso apaga TODOS os dados e não pode ser desfeito. Faça um backup antes.',
                   confirm: 'Apagar tudo',
                 )) {
+                  // Volta ao assistente inicial, que fica embaixo desta tela.
+                  if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
                   s.resetAll();
                 }
               },

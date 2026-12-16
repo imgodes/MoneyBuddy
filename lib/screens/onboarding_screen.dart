@@ -282,6 +282,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               'gasta de verdade. O saldo de agora é calculado pelo histórico.',
           onTap: () => _start(_Path.history),
         ),
+        const SizedBox(height: 12),
+        _Option(
+          icon: Icons.travel_explore,
+          title: 'Explorar com dados de exemplo',
+          text: 'Veja o app funcionando com dados fictícios antes de colocar os seus. Quando quiser, apague tudo '
+              'e comece de verdade.',
+          onTap: s.startExample,
+        ),
         const SizedBox(height: 20),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -699,6 +707,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     ];
   }
+}
+
+/// "Começar com meus dados": apaga os dados de exemplo e abre o assistente inicial.
+Future<void> leaveExample(BuildContext context) async {
+  final s = context.read<AppState>();
+  final ok = await confirmDialog(
+    context,
+    'Começar com os seus dados?',
+    'Os dados de exemplo são apagados e o assistente inicial abre para você montar o seu mês.',
+    confirm: 'Começar',
+  );
+  if (!ok || !context.mounted) return;
+  Navigator.of(context).popUntil((r) => r.isFirst);
+  s.resetAll();
 }
 
 /// "dezembro", "setembro"...

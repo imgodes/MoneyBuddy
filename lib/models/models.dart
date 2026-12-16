@@ -636,6 +636,9 @@ class Settings {
   /// Assistente inicial concluído ou deixado para depois (não aparece de novo).
   bool onboardingDone;
 
+  /// Dados de exemplo (fictícios) carregados pelo assistente: mostra o aviso e esconde os Primeiros passos.
+  bool exampleData;
+
   Settings({
     this.inflationRate = 0.045,
     this.birthYear,
@@ -646,6 +649,7 @@ class Settings {
     Set<String>? firstStepsChecked,
     this.tipsOff = false,
     this.onboardingDone = false,
+    this.exampleData = false,
   }) : firstStepsChecked = firstStepsChecked ?? {};
 
   Map<String, dynamic> toJson() => {
@@ -658,6 +662,7 @@ class Settings {
         if (firstStepsChecked.isNotEmpty) 'firstStepsChecked': firstStepsChecked.toList()..sort(),
         if (tipsOff) 'tipsOff': true,
         if (onboardingDone) 'onboardingDone': true,
+        if (exampleData) 'exampleData': true,
       };
 
   factory Settings.fromJson(Map<String, dynamic>? j) => Settings(
@@ -670,6 +675,7 @@ class Settings {
         firstStepsChecked: ((j?['firstStepsChecked'] as List?) ?? []).whereType<String>().toSet(),
         tipsOff: j?['tipsOff'] == true,
         onboardingDone: j?['onboardingDone'] == true,
+        exampleData: j?['exampleData'] == true,
       );
 }
 
