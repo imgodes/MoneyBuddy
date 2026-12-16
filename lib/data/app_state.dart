@@ -185,6 +185,12 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// Orçamento mensal padrão, mantendo os meses que têm valor próprio (como o formulário da categoria).
+  void setDefaultBudget(Category c, double value) {
+    c.monthlyBudget = value;
+    _changed();
+  }
+
   void upsertCard(CreditCard c) {
     // As faturas pagas são guardadas pelo mês em que saem do caixa: se o cartão passou a ser pago
     // no mês anterior ao vencimento (ou deixou de ser), as marcações acompanham a mudança.
@@ -265,6 +271,15 @@ class AppState extends ChangeNotifier {
     for (final e in list) {
       e.categoryId = c.id;
       e.group = c.group;
+    }
+    _changed();
+  }
+
+  /// Volta a categoria e o grupo de cada gasto ao que eram antes (o "Desfazer" de [categorize]).
+  void restoreCategories(Map<Expense, (String, ExpenseGroup)> before) {
+    for (final MapEntry(key: e, value: (categoryId, group)) in before.entries) {
+      e.categoryId = categoryId;
+      e.group = group;
     }
     _changed();
   }
@@ -531,10 +546,12 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  void updateSettings({double? currentCash, double? inflationRate, int? birthYear}) {
+  void updateSettings({double? currentCash, double? inflationRate, int? birthYear, String? themeMode, DateTime? lastBackup}) {
     if (currentCash != null) data.settings.currentCash = currentCash;
     if (birthYear != null) data.settings.birthYear = birthYear;
     if (inflationRate != null) data.settings.inflationRate = inflationRate;
+    if (themeMode != null) data.settings.themeMode = themeMode;
+    if (lastBackup != null) data.settings.lastBackup = lastBackup;
     _changed();
   }
 

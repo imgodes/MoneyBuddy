@@ -65,7 +65,12 @@ void main() {
     expect(state.data.investments.single.plannedMonthlyContribution, greaterThan(0));
     expect(find.text('Caixinha Viagem'), findsOneWidget);
 
-    await tester.tap(find.text('Posso comprar?'));
+    // O plano mais próximo já vem com a comparação aberta; o cronograma fica no detalhe.
+    expect(find.text('Compare as formas de pagar'), findsOneWidget);
+    expect(find.text('4× sem caixinha'), findsOneWidget);
+    await tester.ensureVisible(find.text('Ver cronograma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver cronograma'));
     await tester.pumpAndSettle();
     expect(find.text('Cronograma'), findsOneWidget);
     expect(find.text('4× sem caixinha'), findsOneWidget);
@@ -84,10 +89,10 @@ void main() {
 
     await tester.tap(find.text('Lançamentos').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gastos Variáveis').first);
+    await tester.tap(find.text('Gastos variáveis').first);
     await tester.pumpAndSettle();
     expect(find.text('Mercado'), findsOneWidget);
-    await tester.tap(find.text('Gasto'));
+    await tester.tap(find.text('Gasto variável'));
     await tester.pumpAndSettle();
     expect(find.text('Novo gasto'), findsOneWidget);
     expect(tester.takeException(), isNull);

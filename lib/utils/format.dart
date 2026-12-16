@@ -10,6 +10,12 @@ String brlCompact(num v) => _compact.format(v);
 String pct(num ratio) => _percent.format(ratio);
 String dateBr(DateTime d) => _date.format(d);
 
+/// Dia e mês abreviado: "8 Dez".
+String dayMonth(DateTime d) {
+  final m = DateFormat('MMM', 'pt_BR').format(d).replaceAll('.', '');
+  return '${d.day} ${m[0].toUpperCase()}${m.substring(1)}';
+}
+
 /// Converte "1.234,56", "1234.56" ou "1234,56" em double.
 double? parseMoney(String input) {
   var s = input.trim().replaceAll('R\$', '').replaceAll(' ', '');

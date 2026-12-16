@@ -109,9 +109,10 @@ void main() {
         expect(find.byTooltip('Novo lançamento'), findsOneWidget);
       }
     }
+    // Na janela estreita, o diálogo rápido abre como painel de baixo.
     await tester.tap(find.byTooltip('Novo lançamento'));
     await tester.pumpAndSettle();
-    expect(find.text('Novo gasto'), findsOneWidget);
+    expect(find.text('Como você pagou'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

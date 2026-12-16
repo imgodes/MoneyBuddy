@@ -14,7 +14,16 @@ class ExpenseForm extends StatefulWidget {
   final ExpenseGroup initialGroup;
   final String? initialCategoryId;
 
-  const ExpenseForm({super.key, this.expense, this.initialGroup = ExpenseGroup.variable, this.initialCategoryId});
+  /// Gasto novo já preenchido (vindo do "Novo lançamento" rápido). O valor é o total da compra.
+  final Expense? draft;
+
+  const ExpenseForm({
+    super.key,
+    this.expense,
+    this.initialGroup = ExpenseGroup.variable,
+    this.initialCategoryId,
+    this.draft,
+  });
 
   @override
   State<ExpenseForm> createState() => _ExpenseFormState();
@@ -22,13 +31,16 @@ class ExpenseForm extends StatefulWidget {
 
 class _ExpenseFormState extends State<ExpenseForm> {
   final _key = GlobalKey<FormState>();
-  late final _desc = TextEditingController(text: widget.expense?.description ?? '');
-  late final _amount = TextEditingController(text: moneyInput(widget.expense?.amount ?? 0));
-  late final _installments = TextEditingController(text: '${widget.expense?.installments ?? 2}');
+  late final Expense? _src = widget.expense ?? widget.draft;
+  late final _desc = TextEditingController(text: _src?.description ?? '');
+  late final _amount = TextEditingController(text: moneyInput(_src?.amount ?? 0));
+  late final _installments = TextEditingController(
+    text: '${widget.expense?.installments ?? ((widget.draft?.installments ?? 1) > 1 ? widget.draft!.installments : 2)}',
+  );
   final _current = TextEditingController(text: '1');
-  late final _notes = TextEditingController(text: widget.expense?.notes ?? '');
+  late final _notes = TextEditingController(text: _src?.notes ?? '');
 
-  late ExpenseGroup _group = widget.expense?.group ?? widget.initialGroup;
+  late ExpenseGroup _group = _src?.group ?? widget.initialGroup;
   String? _categoryId;
   String? _cardId;
   late DateTime _date;
@@ -41,7 +53,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
   @override
   void initState() {
     super.initState();
-    final e = widget.expense;
+    final e = _src;
     final s = context.read<AppState>();
     _categoryId = e?.categoryId ?? widget.initialCategoryId;
     _cardId = e?.cardId;
@@ -51,7 +63,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     _recurring = e?.recurring ?? (_group == ExpenseGroup.fixed);
     _parcelado = (e?.installments ?? 1) > 1;
     _endMonth = e?.endMonth;
-    _amountIsTotal = e == null && _group == ExpenseGroup.variable;
+    _amountIsTotal = widget.expense == null && _group == ExpenseGroup.variable;
   }
 
   @override
@@ -326,7 +338,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
 class IncomeForm extends StatefulWidget {
   final Income? income;
-  const IncomeForm({super.key, this.income});
+
+  /// Receita nova já preenchida (vinda do "Novo lançamento" rápido).
+  final Income? draft;
+  const IncomeForm({super.key, this.income, this.draft});
 
   @override
   State<IncomeForm> createState() => _IncomeFormState();
@@ -334,12 +349,13 @@ class IncomeForm extends StatefulWidget {
 
 class _IncomeFormState extends State<IncomeForm> {
   final _key = GlobalKey<FormState>();
-  late final _desc = TextEditingController(text: widget.income?.description ?? '');
-  late final _amount = TextEditingController(text: moneyInput(widget.income?.amount ?? 0));
-  late bool _recurring = widget.income?.recurring ?? true;
-  late YearMonth _start = widget.income?.startMonth ?? context.read<AppState>().selectedMonth;
-  late YearMonth? _end = widget.income?.endMonth;
-  late final _payDay = TextEditingController(text: '${widget.income?.payDay ?? 5}');
+  late final Income? _src = widget.income ?? widget.draft;
+  late final _desc = TextEditingController(text: _src?.description ?? '');
+  late final _amount = TextEditingController(text: moneyInput(_src?.amount ?? 0));
+  late bool _recurring = _src?.recurring ?? true;
+  late YearMonth _start = _src?.startMonth ?? context.read<AppState>().selectedMonth;
+  late YearMonth? _end = _src?.endMonth;
+  late final _payDay = TextEditingController(text: '${_src?.payDay ?? 5}');
 
   @override
   Widget build(BuildContext context) {

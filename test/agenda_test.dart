@@ -83,6 +83,27 @@ void main() {
     expect(dueItems(FinanceCalculator(d), dec).firstWhere((i) => i.title == 'Fatura Nubank').paid, isTrue);
   });
 
+  test('grupos da Agenda: atrasadas, hoje, 7 dias, depois, a receber, pago', () {
+    final d = data();
+    final ym = YearMonth(2026, 12);
+    d.incomes.add(Income(id: 'x', description: 'Freela', amount: 800, startMonth: ym, endMonth: ym, payDay: 20));
+    d.incomes.first.receivedMonths.add(ym.key);
+    final today = DateTime(2026, 12, 15, 10);
+    final groups = {for (final i in dueItems(FinanceCalculator(d), ym)) i.title: agendaGroupOf(i, today)};
+    expect(groups, {
+      'Salário': AgendaGroup.done,
+      'Fatura Nubank': AgendaGroup.overdue,
+      'Aluguel': AgendaGroup.today,
+      'Freela': AgendaGroup.receive,
+      'Curso no boleto': AgendaGroup.later,
+      'Carro': AgendaGroup.later,
+    });
+    // Até 7 dias à frente entra em "Próximos 7 dias".
+    final curso = dueItems(FinanceCalculator(d), ym).firstWhere((i) => i.title == 'Curso no boleto');
+    expect(agendaGroupOf(curso, DateTime(2026, 12, 18)), AgendaGroup.week);
+    expect(agendaGroupOf(curso, DateTime(2026, 12, 17)), AgendaGroup.later);
+  });
+
   test('lançamentos sem categoria do mês, sem repetir', () {
     final d = data()
       ..categories.addAll([

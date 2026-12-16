@@ -402,9 +402,12 @@ void main() {
 
     expect(find.textContaining('Fatura aberta (fecha em 26/12/2026)'), findsOneWidget);
     expect(find.textContaining('Já está no app como "Supermercado"'), findsOneWidget);
-    expect(find.text('Importados antes, mas fora deste arquivo (1)'), findsOneWidget);
-    await tester.tap(find.text('COMPRA CANCELADA'));
+    expect(find.text('Sumiu desta fatura'), findsOneWidget);
+    expect(find.text('COMPRA CANCELADA'), findsOneWidget);
+    await tester.ensureVisible(find.text('Excluir lançamento'));
+    await tester.tap(find.text('Excluir lançamento'));
     await tester.pumpAndSettle();
+    expect(find.text('Será excluído'), findsOneWidget);
     await tester.tap(find.textContaining('Importar 5 lançamentos'));
     await tester.pumpAndSettle();
 

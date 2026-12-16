@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -9,60 +9,11 @@ import '../data/app_state.dart';
 import '../logic/finance.dart';
 import '../logic/installments.dart';
 import '../logic/scenario.dart';
+import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
-import 'simulator_screen.dart';
-
-/// Aba "E se...?" da tela Futuro: compara a projeção atual com um cenário editável.
-class ScenarioTab extends StatefulWidget {
-  const ScenarioTab({super.key});
-
-  @override
-  State<ScenarioTab> createState() => _ScenarioTabState();
-}
-
-class _ScenarioTabState extends State<ScenarioTab> {
-  int _months = 24;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watch<AppState>();
-    final today = YearMonth.now();
-    final cmp = compareScenario(s.data, s.scenario, today, _months);
-
-    final adjustments = _AdjustmentsCard(today: today);
-    final prepay = _PrepayCard(today: today);
-    final results = _Results(cmp: cmp, months: _months, onMonths: (m) => setState(() => _months = m));
-
-    return LayoutBuilder(
-      builder: (context, c) {
-        final wide = c.maxWidth >= 1000;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1300),
-                child: wide
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(width: 400, child: Column(children: [adjustments, const SizedBox(height: 16), prepay])),
-                          const SizedBox(width: 16),
-                          Expanded(child: results),
-                        ],
-                      )
-                    : Column(children: [adjustments, const SizedBox(height: 16), prepay, const SizedBox(height: 16), results]),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Ajustes
@@ -93,6 +44,37 @@ Color _color(Adjustment a) => switch (a) {
   Prepayment() => debtColor,
 };
 
+/// "E se eu adiantar?" de uma dívida (tela Dívidas): abre o adiantamento do simulador, que fica só em memória.
+/// Se já existe um para a dívida, abre para editar. Devolve true se a simulação ficou guardada.
+Future<bool> simulateDebtPrepayment(BuildContext context, Debt d) async {
+  final s = context.read<AppState>();
+  final existing = s.scenario.whereType<Prepayment>().where((p) => p.targetId == d.id).firstOrNull;
+  if (existing != null) {
+    await editAdjustment(context, existing);
+    return true;
+  }
+  final today = YearMonth.now();
+  final r = await showDialog<Adjustment>(
+    context: context,
+    builder: (_) => _PrepayDialog(
+      calc: s.calc,
+      isNew: true,
+      initial: Prepayment(
+        const Uuid().v4(),
+        targetId: d.id,
+        isDebt: true,
+        targetName: d.name,
+        count: remainingAfter(s.calc, targetId: d.id, isDebt: true, from: today),
+        parcelValue: d.monthlyPayment,
+        from: today,
+      ),
+    ),
+  );
+  if (r == null) return false;
+  s.upsertAdjustment(r);
+  return true;
+}
+
 Future<void> editAdjustment(BuildContext context, Adjustment a) async {
   final s = context.read<AppState>();
   final r = await showDialog<Adjustment>(
@@ -107,9 +89,11 @@ Future<void> editAdjustment(BuildContext context, Adjustment a) async {
   if (r != null) s.upsertAdjustment(r);
 }
 
-class _AdjustmentsCard extends StatelessWidget {
+/// Coluna "E se...?" da tela Futuro: ajustes do cenário e parcelas que dá para adiantar.
+/// Tudo fica só em memória: nada aqui altera os lançamentos.
+class ScenarioChoices extends StatelessWidget {
   final YearMonth today;
-  const _AdjustmentsCard({required this.today});
+  const ScenarioChoices({super.key, required this.today});
 
   Future<void> _add(BuildContext context, Adjustment a) async {
     final s = context.read<AppState>();
@@ -129,53 +113,82 @@ class _AdjustmentsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final t = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     String id() => const Uuid().v4();
     final next = today.add(1);
-    return SectionCard(
-      title: 'E se...?',
-      trailing: s.scenario.isEmpty ? null : TextButton(onPressed: s.clearScenario, child: const Text('Limpar')),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Monte um cenário e compare com o que já está no orçamento. Nada aqui altera seus lançamentos.',
-            style: t.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          if (s.scenario.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('Nenhum ajuste ainda. Comece por um dos botões abaixo.', style: t.bodyMedium),
+    final items = prepayable(s.calc, today).where((i) => !s.scenario.whereType<Prepayment>().any((p) => p.targetId == i.id));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'E se...?',
+                style: t.bodySmall?.copyWith(color: muted, fontWeight: FontWeight.w600),
+              ),
             ),
-          for (final a in s.scenario) _AdjustmentTile(a),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _add(context, IncomeChange(id(), value: 0.10, percent: true, from: next)),
-                icon: const Icon(Icons.payments_outlined, size: 18),
-                label: const Text('Mudar salário'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _add(context, NewInstallment(id(), description: '', amount: 0, count: 10, from: next)),
-                icon: const Icon(Icons.shopping_cart_outlined, size: 18),
-                label: const Text('Nova parcela'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _add(context, ExtraInvestment(id(), amount: 0, from: today)),
-                icon: const Icon(Icons.trending_up, size: 18),
-                label: const Text('Investir mais'),
-              ),
-            ],
+            if (s.scenario.isNotEmpty) TextButton(onPressed: s.clearScenario, child: const Text('Limpar')),
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (s.scenario.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Deixar como está', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  'A tabela mostra a projeção atual. Experimente uma mudança abaixo.',
+                  style: t.bodySmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
           ),
+        for (final a in s.scenario) ...[_AdjustmentTile(a), const SizedBox(height: 8)],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _add(context, IncomeChange(id(), value: 0.10, percent: true, from: next)),
+              icon: const Icon(Icons.payments_outlined, size: 18),
+              label: const Text('Mudar salário'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _add(context, NewInstallment(id(), description: '', amount: 0, count: 10, from: next)),
+              icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+              label: const Text('Nova parcela'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _add(context, ExtraInvestment(id(), amount: 0, from: today)),
+              icon: const Icon(Icons.trending_up, size: 18),
+              label: const Text('Investir mais'),
+            ),
+          ],
+        ),
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Adiantar parcelas', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            'Informe quanto fica cada parcela paga antes e veja o efeito na tabela.',
+            style: t.bodySmall?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 4),
+          for (final i in items) _PrepayRow(i, today: today),
         ],
-      ),
+      ],
     );
   }
 }
 
+/// Um ajuste do cenário: ligado (borda em destaque) ou desligado.
 class _AdjustmentTile extends StatelessWidget {
   final Adjustment a;
   const _AdjustmentTile(this.a);
@@ -184,22 +197,23 @@ class _AdjustmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final color = _color(a);
-    return Opacity(
-      opacity: a.enabled ? 1 : 0.5,
+    return Material(
+      color: a.enabled ? scheme.primary.withValues(alpha: 0.06) : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: a.enabled ? BorderSide(color: scheme.primary, width: 2) : BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
         onTap: () => editAdjustment(context, a),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: color.withValues(alpha: 0.12),
-                child: Icon(_icon(a), size: 16, color: color),
-              ),
-              const SizedBox(width: 10),
+              Icon(_icon(a), color: a.enabled ? color : scheme.onSurfaceVariant),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +223,7 @@ class _AdjustmentTile extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(_describe(a, s), style: t.bodySmall),
+                    Text(_describe(a, s), style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -226,32 +240,6 @@ class _AdjustmentTile extends StatelessWidget {
     );
   }
 }
-
-class _PrepayCard extends StatelessWidget {
-  final YearMonth today;
-  const _PrepayCard({required this.today});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watch<AppState>();
-    final t = Theme.of(context).textTheme;
-    final items = prepayable(s.calc, today);
-    return SectionCard(
-      title: 'Adiantar parcelas',
-      child: items.isEmpty
-          ? Text('Nenhuma parcela em andamento para adiantar.', style: t.bodyMedium)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Informe quanto fica cada parcela paga antes e veja o efeito no cenário.', style: t.bodySmall),
-                const SizedBox(height: 8),
-                for (final i in items) _PrepayRow(i, today: today),
-              ],
-            ),
-    );
-  }
-}
-
 class _PrepayRow extends StatelessWidget {
   final ActiveInstallment item;
   final YearMonth today;
@@ -715,230 +703,140 @@ class _PrepayDialogState extends State<_PrepayDialog> {
 // ---------------------------------------------------------------------------
 // Resultado
 
-class _Results extends StatelessWidget {
+/// "dezembro de 2026".
+String monthYearLabel(YearMonth ym) => DateFormat("MMMM 'de' y", 'pt_BR').format(ym.firstDay);
+
+/// Tabela mês a mês do "E se...?": quanto entra, sai, sobra e fica em conta, já com o cenário.
+class ScenarioTable extends StatefulWidget {
   final ScenarioComparison cmp;
-  final int months;
-  final ValueChanged<int> onMonths;
-  const _Results({required this.cmp, required this.months, required this.onMonths});
+  const ScenarioTable({super.key, required this.cmp});
+
+  @override
+  State<ScenarioTable> createState() => _ScenarioTableState();
+}
+
+class _ScenarioTableState extends State<ScenarioTable> {
+  bool _all = false;
 
   @override
   Widget build(BuildContext context) {
+    final cmp = widget.cmp;
     final t = Theme.of(context).textTheme;
-    final base = cmp.base, sim = cmp.scenario;
-    final last = cmp.lastMonth;
-    final neg = cmp.scenarioFirstNegative;
-    final baseNeg = cmp.baseFirstNegative;
-    final tight = cmp.scenarioTightest;
-    final step = (months / 8).ceil();
-    final dimBrand = brandColor.withValues(alpha: 0.35);
-    final dimCash = Colors.grey;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final on = context.watch<AppState>().scenario.any((a) => a.enabled);
+    final n = cmp.scenario.length;
+    final shown = _all ? n : math.min(12, n);
+    String signed(double v) => '${v > 0 ? '+' : '−'}${brl(v.abs())}';
+
+    final base = cmp.base.last, sim = cmp.scenario.last;
+    final neg = cmp.scenarioFirstNegative, baseNeg = cmp.baseFirstNegative;
+    final dWorth = sim.netWorth - base.netWorth;
+    final (String note, Color? noteColor) = !on
+        ? ('Em ${monthYearLabel(sim.month)} você termina com ${brl(sim.cash)} em conta e ${brl(sim.invested)} investidos.', null)
+        : (
+            'No cenário, ${monthYearLabel(sim.month)} termina com ${brl(sim.cash)} em conta. '
+                '${dWorth.abs() < 0.005 && (sim.cash - base.cash).abs() < 0.005 ? 'Igual à projeção atual.' : 'Comparado à projeção atual: ${signed(sim.cash - base.cash)} em conta e ${signed(dWorth)} de patrimônio.'} '
+                'Sobra média: ${brl(cmp.scenarioAvgNet)} por mês (atual: ${brl(cmp.baseAvgNet)}).',
+            dWorth >= -0.005 ? incomeColor : expenseColor,
+          );
+    final cashWarning = neg != null
+        ? 'O dinheiro em conta fica negativo em ${monthYearLabel(neg.month)}'
+              '${!on || baseNeg?.month == neg.month
+                  ? '.'
+                  : baseNeg == null
+                  ? ' (sem o cenário, não fica).'
+                  : ' (sem o cenário, em ${monthYearLabel(baseNeg.month)}).'}'
+        : on && baseNeg != null
+        ? 'No cenário, o dinheiro em conta deixa de ficar negativo (sem ele, fica em ${monthYearLabel(baseNeg.month)}).'
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('Horizonte:', style: t.titleSmall),
-            for (final m in const [12, 24, 36, 60])
-              ChoiceChip(
-                label: Text(m < 24 ? '$m meses' : '${m ~/ 12} anos'),
-                selected: months == m,
-                onSelected: (_) => onMonths(m),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        TileGrid(
-          minTileWidth: 200,
-          children: [
-            _CompareTile(
-              label: 'Sobra média por mês',
-              before: cmp.baseAvgNet,
-              after: cmp.scenarioAvgNet,
-              icon: Icons.savings_outlined,
-            ),
-            _CompareTile(
-              label: 'Caixa em ${last.shortLabel}',
-              before: base.last.cash,
-              after: sim.last.cash,
-              icon: Icons.account_balance_wallet_outlined,
-            ),
-            _CompareTile(
-              label: 'Patrimônio em ${last.shortLabel}',
-              before: base.last.netWorth,
-              after: sim.last.netWorth,
-              icon: Icons.account_balance,
-            ),
-            _CompareTile(
-              label: 'Mês mais apertado',
-              before: cmp.baseTightest.net,
-              after: tight.net,
-              icon: Icons.compress,
-              caption: tight.month.label,
-            ),
-          ],
-        ),
-        if (neg != null || baseNeg != null) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: (neg != null ? expenseColor : incomeColor).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  neg != null ? Icons.warning_amber_rounded : Icons.check_circle_outline,
-                  color: neg != null ? expenseColor : incomeColor,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    neg != null
-                        ? 'No cenário o caixa fica negativo em ${neg.month.label}'
-                              '${baseNeg == null
-                                  ? ' (na projeção atual isso não acontece).'
-                                  : baseNeg.month == neg.month
-                                  ? ', igual à projeção atual.'
-                                  : ' (na projeção atual: ${baseNeg.month.label}).'}'
-                        : 'No cenário o caixa deixa de ficar negativo (na projeção atual fica em ${baseNeg!.month.label}).',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 16),
-        SectionCard(
-          title: 'Atual x cenário',
-          child: SizedBox(
-            height: 300,
-            child: GrowthChart(
-              xLabel: (x) {
-                final i = x.round();
-                if (i < 0 || i >= sim.length) return '';
-                return i % step == 0 ? sim[i].month.shortLabel : '';
-              },
-              series: [
-                ('Patrimônio atual', dimBrand, [for (var i = 0; i < base.length; i++) FlSpot(i.toDouble(), base[i].netWorth)]),
-                (
-                  'Patrimônio no cenário',
-                  brandColor,
-                  [for (var i = 0; i < sim.length; i++) FlSpot(i.toDouble(), sim[i].netWorth)],
-                ),
-                ('Caixa atual', dimCash, [for (var i = 0; i < base.length; i++) FlSpot(i.toDouble(), base[i].cash)]),
-                ('Caixa no cenário', incomeColor, [for (var i = 0; i < sim.length; i++) FlSpot(i.toDouble(), sim[i].cash)]),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        _MonthTable(cmp: cmp),
-      ],
-    );
-  }
-}
-
-class _CompareTile extends StatelessWidget {
-  final String label;
-  final double before, after;
-  final IconData icon;
-  final String? caption;
-  const _CompareTile({required this.label, required this.before, required this.after, required this.icon, this.caption});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final diff = after - before;
-    final same = diff.abs() < 0.005;
-    final color = same ? null : (diff > 0 ? incomeColor : expenseColor);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: brandColor),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(label, style: t.labelLarge, overflow: TextOverflow.ellipsis),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              brl(after),
-              style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: after < 0 ? expenseColor : null),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              same ? 'igual ao atual (${brl(before)})' : '${diff > 0 ? '+' : '−'} ${brl(diff.abs())} · atual ${brl(before)}',
-              style: t.bodySmall?.copyWith(color: color, fontWeight: same ? null : FontWeight.w600),
-            ),
-            if (caption != null) Text(caption!, style: t.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MonthTable extends StatelessWidget {
-  final ScenarioComparison cmp;
-  const _MonthTable({required this.cmp});
-
-  @override
-  Widget build(BuildContext context) {
-    final diffs = cmp.netDiff;
-    Text money(double v, {bool signed = false, bool colored = false}) => Text(
-      signed && v.abs() >= 0.005 ? '${v > 0 ? '+' : '−'} ${brl(v.abs())}' : (signed ? '—' : brl(v)),
-      style: TextStyle(color: colored && v.abs() >= 0.005 ? (v > 0 ? incomeColor : expenseColor) : null),
-    );
-    return SectionCard(
-      title: 'Mês a mês',
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          columnSpacing: 22,
-          headingRowHeight: 40,
-          dataRowMinHeight: 36,
-          dataRowMaxHeight: 40,
-          columns: const [
-            DataColumn(label: Text('Mês')),
-            DataColumn(label: Text('Entradas'), numeric: true),
-            DataColumn(label: Text('Saídas'), numeric: true),
-            DataColumn(label: Text('Sobra atual'), numeric: true),
-            DataColumn(label: Text('Sobra no cenário'), numeric: true),
-            DataColumn(label: Text('Diferença'), numeric: true),
-            DataColumn(label: Text('Caixa no cenário'), numeric: true),
-            DataColumn(label: Text('Patrimônio'), numeric: true),
-          ],
-          rows: [
-            for (var i = 0; i < cmp.scenario.length; i++)
-              DataRow(
-                cells: [
-                  DataCell(Text(cmp.scenario[i].month.shortLabel)),
-                  DataCell(money(cmp.scenario[i].income)),
-                  DataCell(money(cmp.scenario[i].outflow)),
-                  DataCell(money(cmp.base[i].net, colored: true)),
-                  DataCell(money(cmp.scenario[i].net, colored: true)),
-                  DataCell(money(diffs[i], signed: true, colored: true)),
-                  DataCell(
-                    Text(brl(cmp.scenario[i].cash), style: TextStyle(color: cmp.scenario[i].cash < 0 ? expenseColor : null)),
-                  ),
-                  DataCell(money(cmp.scenario[i].netWorth)),
+        LayoutBuilder(
+          builder: (context, c) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: c.maxWidth),
+              child: DataTable(
+                columnSpacing: 28,
+                headingRowHeight: 40,
+                dataRowMinHeight: 40,
+                dataRowMaxHeight: on ? 52 : 44,
+                headingTextStyle: t.bodySmall?.copyWith(color: muted, fontWeight: FontWeight.w500),
+                columns: const [
+                  DataColumn(label: Text('Mês')),
+                  DataColumn(label: Text('Entra'), numeric: true),
+                  DataColumn(label: Text('Sai + aportes'), numeric: true),
+                  DataColumn(label: Text('Sobra'), numeric: true),
+                  DataColumn(label: Text('Em conta'), numeric: true),
+                ],
+                rows: [
+                  for (var i = 0; i < shown; i++)
+                    () {
+                      final r = cmp.scenario[i];
+                      final diff = r.net - cmp.base[i].net;
+                      return DataRow(
+                        cells: [
+                          DataCell(Text(r.month.shortLabel, style: const TextStyle(fontWeight: FontWeight.w500))),
+                          DataCell(Text(brl(r.income))),
+                          DataCell(
+                            Tooltip(
+                              message:
+                                  'Fixos ${brl(r.fixed)}\nVariáveis ${brl(r.variable)}\nDívidas ${brl(r.debts)}\nAportes ${brl(r.investments)}',
+                              child: Text(brl(r.outflow)),
+                            ),
+                          ),
+                          DataCell(
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  r.net < 0 ? '−${brl(-r.net)}' : brl(r.net),
+                                  style: TextStyle(color: r.net < 0 ? expenseColor : incomeColor, fontWeight: FontWeight.w600),
+                                ),
+                                if (on && diff.abs() >= 0.005)
+                                  Text(
+                                    '${signed(diff)} no cenário',
+                                    style: t.labelSmall?.copyWith(color: diff > 0 ? incomeColor : expenseColor),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          DataCell(Text(brl(r.cash), style: TextStyle(color: r.cash < 0 ? expenseColor : null))),
+                        ],
+                      );
+                    }(),
                 ],
               ),
-          ],
+            ),
+          ),
         ),
-      ),
+        if (n > 12)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => _all = !_all),
+              child: Text(_all ? 'Mostrar só 12 meses' : 'Ver os $n meses'),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Text(
+            note,
+            style: t.bodySmall?.copyWith(color: noteColor ?? muted, fontWeight: FontWeight.w500),
+          ),
+        ),
+        if (cashWarning != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Text(
+              cashWarning,
+              style: t.bodySmall?.copyWith(color: neg != null ? expenseColor : incomeColor, fontWeight: FontWeight.w500),
+            ),
+          ),
+      ],
     );
   }
 }

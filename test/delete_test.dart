@@ -102,7 +102,7 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: EntriesScreen())),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gastos Variáveis'));
+    await tester.tap(find.text('Gastos variáveis'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Selecionar'));
@@ -145,7 +145,7 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: EntriesScreen())),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gastos Variáveis'));
+    await tester.tap(find.text('Gastos variáveis'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Selecionar'));
     await tester.pumpAndSettle();

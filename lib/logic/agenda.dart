@@ -145,3 +145,21 @@ int urgentBillCount(FinanceCalculator calc, DateTime today) => upcomingBills(cal
 List<Expense> uncategorized(MonthSummary m) => {
       for (final o in [...m.fixed.orphans, ...m.variable.orphans]) o.expense,
     }.toList();
+
+/// Grupos da Agenda, na ordem em que aparecem: o que precisa de atenção primeiro.
+enum AgendaGroup { overdue, today, week, later, receive, done }
+
+/// Em que grupo da Agenda o item entra, olhando a data de [today].
+///
+/// Recebimentos em aberto ficam todos em "A receber"; pagos e recebidos, em "Pago e recebido".
+/// Contas: atrasada, vence hoje, nos próximos 7 dias ou mais adiante.
+AgendaGroup agendaGroupOf(DueItem i, DateTime today) {
+  if (i.paid) return AgendaGroup.done;
+  if (i.isIncome) return AgendaGroup.receive;
+  final d = DateTime(i.date.year, i.date.month, i.date.day);
+  final t = DateTime(today.year, today.month, today.day);
+  if (d.isBefore(t)) return AgendaGroup.overdue;
+  if (d == t) return AgendaGroup.today;
+  if (d.difference(t).inDays <= 7) return AgendaGroup.week;
+  return AgendaGroup.later;
+}

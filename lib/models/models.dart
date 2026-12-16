@@ -618,14 +618,28 @@ class Settings {
   /// Ano de nascimento (para o simulador de independência financeira).
   int? birthYear;
 
-  Settings({this.currentCash = 0, this.inflationRate = 0.045, this.birthYear});
+  /// Tema: 'system' (segue o computador), 'light' ou 'dark'.
+  String themeMode;
 
-  Map<String, dynamic> toJson() => {'currentCash': currentCash, 'inflationRate': inflationRate, 'birthYear': birthYear};
+  /// Quando o backup foi copiado pela última vez.
+  DateTime? lastBackup;
+
+  Settings({this.currentCash = 0, this.inflationRate = 0.045, this.birthYear, this.themeMode = 'system', this.lastBackup});
+
+  Map<String, dynamic> toJson() => {
+        'currentCash': currentCash,
+        'inflationRate': inflationRate,
+        'birthYear': birthYear,
+        'themeMode': themeMode,
+        if (lastBackup != null) 'lastBackup': lastBackup!.toIso8601String(),
+      };
 
   factory Settings.fromJson(Map<String, dynamic>? j) => Settings(
         currentCash: (j?['currentCash'] as num?)?.toDouble() ?? 0,
         inflationRate: (j?['inflationRate'] as num?)?.toDouble() ?? 0.045,
         birthYear: j?['birthYear'] as int?,
+        themeMode: switch (j?['themeMode']) { 'light' => 'light', 'dark' => 'dark', _ => 'system' },
+        lastBackup: DateTime.tryParse(j?['lastBackup'] as String? ?? ''),
       );
 }
 

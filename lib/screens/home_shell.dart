@@ -11,7 +11,7 @@ import '../widgets/common.dart';
 import 'dashboard_screen.dart';
 import 'debts_screen.dart';
 import 'entries_screen.dart';
-import 'expense_form.dart';
+import 'quick_entry.dart';
 import 'import_screen.dart';
 import 'investments_screen.dart';
 import 'plans_screen.dart';
@@ -47,8 +47,8 @@ class _HomeShellState extends State<HomeShell> {
     _Dest('Início', Icons.space_dashboard_outlined, Icons.space_dashboard, DashboardScreen(onNavigate: _go)),
     const _Dest('Agenda', Icons.event_note_outlined, Icons.event_note, AgendaScreen()),
     const _Dest('Lançamentos', Icons.swap_vert, Icons.swap_vert_circle, EntriesScreen()),
-    const _Dest('Dívidas', Icons.credit_score_outlined, Icons.credit_score, DebtsScreen()),
-    const _Dest('Investimentos', Icons.trending_up_outlined, Icons.trending_up, InvestmentsScreen()),
+    _Dest('Dívidas', Icons.credit_score_outlined, Icons.credit_score, DebtsScreen(onNavigate: _go)),
+    _Dest('Investimentos', Icons.trending_up_outlined, Icons.trending_up, InvestmentsScreen(onNavigate: _go)),
     const _Dest('Futuro', Icons.auto_graph_outlined, Icons.auto_graph, ProjectionScreen(), showMonth: false),
     const _Dest('Planos', Icons.flag_outlined, Icons.flag, PlansScreen()),
   ];
@@ -65,7 +65,7 @@ class _HomeShellState extends State<HomeShell> {
   void _openSettings() =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
 
-  void _newEntry() => showFormSheet(context, const ExpenseForm());
+  void _newEntry() => showFormSheet(context, const QuickEntryForm());
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +81,16 @@ class _HomeShellState extends State<HomeShell> {
     final pages = IndexedStack(index: _index, children: [for (final x in _dests) x.page]);
 
     if (width >= 900) {
-      final (title, subtitle) = _index == 0 ? dashboardHeader(s.selectedMonth, DateTime.now()) : (d.label, null);
+      final (title, subtitle) = switch (_index) {
+        0 => dashboardHeader(s.selectedMonth, DateTime.now()),
+        1 => agendaHeader,
+        2 => entriesHeader(s.selectedMonth),
+        3 => debtsHeader,
+        4 => investmentsHeader,
+        5 => futureHeader,
+        6 => plansHeader,
+        _ => (d.label, null),
+      };
       final t = Theme.of(context).textTheme;
       return Scaffold(
         body: Row(children: [

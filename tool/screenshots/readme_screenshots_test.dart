@@ -329,11 +329,11 @@ void main() {
     await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Parcelas').first), alignment: 0));
     await _shot(tester, 'resumo-parcelas');
 
-    await _go(tester, 'Vencimentos');
+    await _go(tester, 'Agenda');
     await _shot(tester, 'vencimentos');
 
     await _go(tester, 'Lançamentos');
-    await tester.tap(find.text('Gastos Variáveis').first);
+    await tester.tap(find.text('Gastos variáveis').first);
     await _shot(tester, 'lancamentos');
 
     await _go(tester, 'Dívidas');
@@ -344,50 +344,56 @@ void main() {
 
     await _go(tester, 'Planos');
     await _shot(tester, 'planos');
-    await tester.tap(find.text('Viagem de férias'));
-    await _shot(tester, 'plano-posso-comprar');
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    // "Posso comprar?" da viagem, dentro do cartão do plano.
+    await tester.ensureVisible(find.text('Posso comprar?').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Posso comprar?').last);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Viagem de férias').first), alignment: 0));
+    await _shot(tester, 'plano-posso-comprar');
 
     await _go(tester, 'Futuro');
     await _shot(tester, 'futuro');
 
-    // Simulador "e se...?": salário +10%, uma compra nova parcelada, investir mais e adiantar o notebook.
-    await tester.tap(find.text('Simulador: e se...?'));
-    await tester.pumpAndSettle();
+    // "E se...?": salário +10%, uma compra nova parcelada, investir mais e adiantar o notebook.
     final next = YearMonth.now().add(1);
     state.upsertAdjustment(IncomeChange('sim-salario', value: 0.10, percent: true, from: next));
     state.upsertAdjustment(NewInstallment('sim-celular', description: 'Celular novo', amount: 350, count: 10, from: next));
     state.upsertAdjustment(ExtraInvestment('sim-aporte', amount: 300, from: YearMonth.now()));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Adiantar').at(4));
+    final adiantar = find.descendant(
+      of: find.ancestor(of: find.text('Notebook'), matching: find.byType(Row)).first,
+      matching: find.text('Adiantar'),
+    );
+    await tester.ensureVisible(adiantar);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Adiantar').at(4));
+    await tester.tap(adiantar);
     await tester.pumpAndSettle();
     await tester.tap(find.text('−10%'));
     await _shot(tester, 'futuro-adiantar');
     await tester.tap(find.text('Adicionar'));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('E se...?')), alignment: 0));
+    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('E se...?')), alignment: 0.15));
     await _shot(tester, 'futuro-simulador');
     state.clearScenario();
-    await tester.tap(find.text('Projeção'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Importar fatura').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Escolher arquivo'));
+    await tester.tap(find.text('Escolher arquivo').last);
     await _shot(tester, 'importar');
     await tester.tap(find.text('Cancelar').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Configurações'));
+    await tester.tap(find.text('Configurações').first);
     await _shot(tester, 'configuracoes');
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
 
     await _go(tester, 'Investimentos');
-    await tester.tap(find.textContaining('Simulador: quanto vou ter'));
+    await tester.ensureVisible(find.text('Quanto vou ter em X anos?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quanto vou ter em X anos?'));
     await _shot(tester, 'simulador');
     expect(tester.takeException(), isNull);
     debugDisableShadows = true;

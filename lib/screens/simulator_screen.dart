@@ -32,11 +32,12 @@ class SimulatorScreen extends StatelessWidget {
 }
 
 /// Valores iniciais a partir da carteira cadastrada.
-class _Portfolio {
+/// Carteira de hoje: valor, aporte mensal planejado e rentabilidade média ponderada (padrão do simulador).
+class Portfolio {
   final double value, monthly, rate;
-  _Portfolio(this.value, this.monthly, this.rate);
+  Portfolio(this.value, this.monthly, this.rate);
 
-  factory _Portfolio.of(AppState s) {
+  factory Portfolio.of(AppState s) {
     final ym = YearMonth.now();
     var value = 0.0, monthly = 0.0, weighted = 0.0;
     for (final i in s.data.investments) {
@@ -46,7 +47,7 @@ class _Portfolio {
       weighted += v * i.expectedAnnualRate;
     }
     final rate = value > 0 ? weighted / value : 0.12;
-    return _Portfolio(value, monthly, rate);
+    return Portfolio(value, monthly, rate);
   }
 }
 
@@ -60,7 +61,7 @@ class _CompoundTab extends StatefulWidget {
 }
 
 class _CompoundTabState extends State<_CompoundTab> {
-  late final _p = _Portfolio.of(context.read<AppState>());
+  late final _p = Portfolio.of(context.read<AppState>());
   late final _initial = TextEditingController(text: moneyInput(_p.value));
   late final _monthly = TextEditingController(text: moneyInput(_p.monthly));
   late final _rate = TextEditingController(text: _rateText(_p.rate));
@@ -149,7 +150,7 @@ class _IndependenceTab extends StatefulWidget {
 
 class _IndependenceTabState extends State<_IndependenceTab> {
   late final AppState _s = context.read<AppState>();
-  late final _p = _Portfolio.of(_s);
+  late final _p = Portfolio.of(_s);
   late double _age = (_s.data.settings.birthYear == null ? 30 : DateTime.now().year - _s.data.settings.birthYear!).toDouble().clamp(16, 80);
   late double _retire = math.max(60, _age + 1);
   double _income = 6000;

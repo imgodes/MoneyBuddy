@@ -1,92 +1,400 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../logic/billing.dart';
+import '../logic/plans.dart';
 import '../models/models.dart';
 import '../services/update_service.dart';
 import '../widgets/update_actions.dart';
+import '../theme.dart';
 import '../utils/format.dart';
+import '../utils/month.dart';
 import '../widgets/common.dart';
 
-class SettingsScreen extends StatelessWidget {
+/// Configurações: categorias e orçamento, cartões, aparência e dados.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final _keys = [GlobalKey(), GlobalKey(), GlobalKey()];
+  int _current = 0;
+
+  static const _sections = [
+    (Icons.category_outlined, 'Categorias e orçamento'),
+    (Icons.credit_card_outlined, 'Cartões'),
+    (Icons.tune, 'Aparência e dados'),
+  ];
+
+  void _goTo(int i) {
+    setState(() => _current = i);
+    final ctx = _keys[i].currentContext;
+    if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Configurações'),
-          bottom: const TabBar(tabs: [Tab(text: 'Categorias'), Tab(text: 'Cartões'), Tab(text: 'Geral e backup')]),
-        ),
-        body: const TabBarView(children: [_CategoriesTab(), _CardsTab(), _GeneralTab()]),
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CategoriesSection(key: _keys[0]),
+        const SizedBox(height: 12),
+        _CardsSection(key: _keys[1]),
+        const SizedBox(height: 12),
+        _GeneralSection(key: _keys[2]),
+      ],
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Configurações')),
+      body: LayoutBuilder(
+        builder: (context, c) {
+          final wide = c.maxWidth >= 900;
+          final subtitle = Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text('Categorias, orçamento, cartões e backup', style: TextStyle(color: scheme.onSurfaceVariant)),
+          );
+          if (!wide) {
+            return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [subtitle, content]);
+          }
+          final nav = Card(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, (icon, label)) in _sections.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Material(
+                        color: _current == i ? scheme.secondaryContainer : Colors.transparent,
+                        shape: const StadiumBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _goTo(i),
+                          child: SizedBox(
+                            height: 44,
+                            child: Row(
+                              children: [
+                                const SizedBox(width: 12),
+                                Icon(icon, size: 22, color: _current == i ? scheme.onSecondaryContainer : null),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: t.bodyMedium?.copyWith(
+                                      fontWeight: _current == i ? FontWeight.w600 : FontWeight.w500,
+                                      color: _current == i ? scheme.onSecondaryContainer : null,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    subtitle,
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(width: 240, child: nav),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 32), child: content),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-class _Body extends StatelessWidget {
+/// Cartão de uma seção, com título, texto e ação à direita.
+class _Section extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
   final List<Widget> children;
-  const _Body({required this.children});
+  const _Section({required this.title, this.subtitle, this.trailing, required this.children});
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-          ),
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    if (subtitle != null)
+                      Text(subtitle!, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ],
+                ),
+                ?trailing,
+              ],
+            ),
+            ...children,
+          ],
         ),
-      ]);
+      ),
+    );
+  }
 }
 
-class _CategoriesTab extends StatelessWidget {
-  const _CategoriesTab();
+class _CategoriesSection extends StatelessWidget {
+  const _CategoriesSection({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    return _Body(children: [
-      for (final g in ExpenseGroup.values) ...[
-        SectionCard(
-          title: g.label,
-          trailing: TextButton.icon(
-            onPressed: () => showFormSheet(context, CategoryForm(group: g)),
-            icon: const Icon(Icons.add),
-            label: const Text('Nova'),
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final ym = YearMonth.now();
+    final planLoad = s.calc.planLoad(ym);
+    double budgetOf(Category c) => c.id == PurchasePlan.categoryId ? planLoad : c.monthlyBudget;
+    final total = s.data.categories.fold(0.0, (a, c) => a + budgetOf(c));
+    final income = s.calc.income(ym);
+    final left = income - total;
+
+    return _Section(
+      title: 'Categorias e orçamento',
+      subtitle: 'Mude o valor direto na lista. Arraste para reordenar.',
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text('${brl(total)} por mês', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          if (income > 0)
+            Text(
+              left >= 0 ? 'Deixa ${brl(left)} da renda para dívidas e investimentos' : 'Passa a renda em ${brl(-left)}',
+              style: t.bodySmall?.copyWith(
+                color: left >= 0 ? scheme.onSurfaceVariant : expenseColor,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+        ],
+      ),
+      children: [
+        for (final g in ExpenseGroup.values) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      text: g.label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      children: [
+                        TextSpan(
+                          text:
+                              ' · ${brl(s.data.categories.where((c) => c.group == g).fold(0.0, (a, c) => a + budgetOf(c)))}/mês',
+                          style: TextStyle(fontWeight: FontWeight.w400, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => showFormSheet(context, CategoryForm(group: g)),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Nova categoria'),
+                ),
+              ],
+            ),
           ),
-          child: ReorderableListView(
+          ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
             onReorderItem: (o, n) => s.reorderCategories(g, o, n),
             children: [
               for (final (i, c) in s.data.categories.where((c) => c.group == g).indexed)
-                ListTile(
-                  key: ValueKey(c.id),
-                  contentPadding: EdgeInsets.zero,
-                  leading: ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_indicator)),
-                  title: Row(children: [
-                    Icon(Icons.circle, size: 12, color: Color(c.color)),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(c.name)),
-                  ]),
-                  subtitle: Text(c.monthlyBudget > 0 ? 'Orçamento: ${brl(c.monthlyBudget)}/mês' : 'Sem orçamento'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => showFormSheet(context, CategoryForm(group: g, category: c)),
-                ),
+                _CategoryRow(key: ValueKey(c.id), category: c, index: i, planLoad: planLoad, now: ym),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
+        ],
       ],
-    ]);
+    );
   }
 }
 
+class _CategoryRow extends StatelessWidget {
+  final Category category;
+  final int index;
+  final double planLoad;
+  final YearMonth now;
+  const _CategoryRow({super.key, required this.category, required this.index, required this.planLoad, required this.now});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = category;
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final fromPlans = c.id == PurchasePlan.categoryId;
+    final own = c.budgetOverrides.keys.where((k) => k.compareTo(now.key) >= 0).length;
+    final note = fromPlans
+        ? ' · vem dos seus planos'
+        : own > 0
+        ? ' · valor próprio em $own ${own == 1 ? 'mês' : 'meses'}'
+        : '';
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+      ),
+      child: Row(
+        children: [
+          ReorderableDragStartListener(
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(Icons.drag_indicator, color: scheme.outline, semanticLabel: 'Arrastar ${c.name}'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.circle, size: 12, color: Color(c.color)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: c.name,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+                children: [
+                  if (note.isNotEmpty)
+                    TextSpan(
+                      text: note,
+                      style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w400),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 150,
+            child: fromPlans
+                ? Text(
+                    brl(planLoad),
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  )
+                : _BudgetField(category: c),
+          ),
+          IconButton(
+            tooltip: 'Editar ${c.name}',
+            onPressed: () => showFormSheet(context, CategoryForm(group: c.group, category: c)),
+            icon: const Icon(Icons.edit_outlined, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Orçamento mensal padrão, editado na própria lista. Salva ao sair do campo ou com Enter.
+class _BudgetField extends StatefulWidget {
+  final Category category;
+  const _BudgetField({required this.category});
+
+  @override
+  State<_BudgetField> createState() => _BudgetFieldState();
+}
+
+class _BudgetFieldState extends State<_BudgetField> {
+  late final _ctrl = TextEditingController(text: moneyInput(widget.category.monthlyBudget));
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _save();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _BudgetField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus) _ctrl.text = moneyInput(widget.category.monthlyBudget);
+  }
+
+  void _save() {
+    final c = widget.category;
+    final v = _ctrl.text.trim().isEmpty ? 0.0 : parseMoney(_ctrl.text);
+    if (v == null || v < 0) {
+      _ctrl.text = moneyInput(c.monthlyBudget);
+      return;
+    }
+    if ((v - c.monthlyBudget).abs() >= 0.005) context.read<AppState>().setDefaultBudget(c, v);
+    _ctrl.text = moneyInput(v);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _ctrl,
+    focusNode: _focus,
+    textAlign: TextAlign.end,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    onSubmitted: (_) => _focus.unfocus(),
+    decoration: InputDecoration(
+      prefixText: 'R\$ ',
+      hintText: '0,00',
+      semanticCounterText: 'Orçamento de ${widget.category.name}',
+    ),
+  );
+}
 class CategoryForm extends StatefulWidget {
   final ExpenseGroup group;
   final Category? category;
@@ -175,43 +483,130 @@ class _CategoryFormState extends State<CategoryForm> {
   }
 }
 
-class _CardsTab extends StatelessWidget {
-  const _CardsTab();
+class _CardsSection extends StatelessWidget {
+  const _CardsSection({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    return _Body(children: [
-      SectionCard(
-        title: 'Cartões de crédito',
-        trailing: TextButton.icon(
-          onPressed: () => showFormSheet(context, const CardForm()),
-          icon: const Icon(Icons.add),
-          label: const Text('Novo'),
-        ),
-        child: Column(children: [
-          Text(
-            'Compras no cartão entram no mês do VENCIMENTO da fatura. '
-            'Compras feitas a partir do dia de fechamento vão para a fatura seguinte.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          if (s.data.cards.isEmpty) const EmptyState(icon: Icons.credit_card_off_outlined, message: 'Nenhum cartão cadastrado.'),
-          for (final c in s.data.cards)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(backgroundColor: Color(c.color), child: const Icon(Icons.credit_card, color: Colors.white, size: 18)),
-              title: Text(c.name),
-              subtitle: Text(cardDatesLabel(c)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showFormSheet(context, CardForm(card: c)),
-            ),
-        ]),
+    final invoices = s.calc.cardInvoices(YearMonth.now());
+    return _Section(
+      title: 'Cartões',
+      subtitle: 'Compras no cartão entram no mês do vencimento da fatura.',
+      trailing: TextButton.icon(
+        onPressed: () => showFormSheet(context, const CardForm()),
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Novo cartão'),
       ),
-    ]);
+      children: [
+        const SizedBox(height: 12),
+        if (s.data.cards.isEmpty)
+          const EmptyState(icon: Icons.credit_card_off_outlined, message: 'Nenhum cartão cadastrado.')
+        else
+          LayoutBuilder(
+            builder: (context, c) {
+              final cols = math.max(1, ((c.maxWidth + 12) / 312).floor());
+              final w = (c.maxWidth - 12 * (cols - 1)) / cols;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final card in s.data.cards)
+                    SizedBox(
+                      width: w,
+                      child: _CardTile(card: card, spent: invoices[card] ?? 0),
+                    ),
+                ],
+              );
+            },
+          ),
+      ],
+    );
   }
 }
 
+class _CardTile extends StatelessWidget {
+  final CreditCard card;
+
+  /// Fatura do mês atual.
+  final double spent;
+  const _CardTile({required this.card, required this.spent});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final c = card;
+    final early = c.payDay != null && c.payDay != c.dueDay;
+    final month = DateFormat('MMMM', 'pt_BR').format(DateTime.now());
+    Widget box(String label, String value) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(8)),
+        child: Column(
+          children: [
+            Text(label, style: t.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      ),
+    );
+    final notes = [
+      if (c.spendLimit != null)
+        'A fatura de $month usou ${brl(spent)} desse limite.'
+      else
+        'Compras a partir do dia ${c.closingDay} vão para a fatura seguinte.',
+      if (early && c.spendLimit != null) 'Você paga no dia ${c.payDay}${c.paysMonthBefore ? ' do mês anterior' : ''}.',
+    ];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.credit_card, color: Color(c.color)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  c.name,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: () => showFormSheet(context, CardForm(card: c)),
+                child: Text('Editar', semanticsLabel: 'Editar ${c.name}'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              box('Fecha', 'dia ${c.closingDay}'),
+              const SizedBox(width: 8),
+              box('Vence', 'dia ${c.dueDay}'),
+              const SizedBox(width: 8),
+              if (c.spendLimit != null)
+                box('Limite de gasto', brl(c.spendLimit!))
+              else
+                box('Você paga', early ? 'dia ${c.payDay}${c.paysMonthBefore ? ' (antes)' : ''}' : 'no vencimento'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final n in notes) Text(n, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}
 class CardForm extends StatefulWidget {
   final CreditCard? card;
   const CardForm({super.key, this.card});
@@ -353,173 +748,230 @@ class _CardFormState extends State<CardForm> {
   }
 }
 
-class _GeneralTab extends StatelessWidget {
-  const _GeneralTab();
+/// Uma linha de "Aparência e dados": título e explicação à esquerda, controles à direita.
+class _SettingRow extends StatelessWidget {
+  final String title;
+  final Widget? subtitle;
+  final List<Widget> actions;
+  final bool last;
+  const _SettingRow({required this.title, this.subtitle, required this.actions, this.last = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: last ? null : Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 200, maxWidth: 420),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
+                if (subtitle != null)
+                  DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    child: subtitle!,
+                  ),
+              ],
+            ),
+          ),
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+        ],
+      ),
+    );
+  }
+}
+
+class _GeneralSection extends StatelessWidget {
+  const _GeneralSection({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
+    final u = context.watch<UpdateService>();
     final st = s.data.settings;
-    return _Body(children: [
-      SectionCard(
-        title: 'Geral',
-        child: Column(children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Saldo em conta hoje'),
-            subtitle: const Text('Ponto de partida da projeção'),
-            trailing: Text(brl(st.currentCash)),
-            onTap: () async {
-              final v = await askMoney(context, 'Saldo em conta hoje', initial: st.currentCash);
-              if (v != null) s.updateSettings(currentCash: v);
-            },
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Inflação estimada'),
-            subtitle: const Text('Usada para mostrar valores em dinheiro de hoje'),
-            trailing: Text('${(st.inflationRate * 100).toStringAsFixed(2).replaceAll('.', ',')}% a.a.'),
-            onTap: () async {
-              final v = await askMoney(context, 'Inflação anual (%)', initial: st.inflationRate * 100);
-              if (v != null) s.updateSettings(inflationRate: v / 100);
-            },
-          ),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      const _UpdatesCard(),
-      const SizedBox(height: 16),
-      SectionCard(
-        title: 'Backup',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(
-            'Os dados ficam salvos apenas neste computador. Faça backup copiando o JSON e guardando em um arquivo.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 12, runSpacing: 8, children: [
-            FilledButton.tonalIcon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: s.exportJson()));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup copiado para a área de transferência')));
-                }
-              },
-              icon: const Icon(Icons.copy),
-              label: const Text('Copiar backup (JSON)'),
+    final last = st.lastBackup;
+    final (String status, Color? statusColor) = switch (u.status) {
+      UpdateStatus.idle => ('Ainda não verificado nesta sessão.', null),
+      UpdateStatus.checking => ('Verificando...', null),
+      UpdateStatus.upToDate => ('Você está na versão mais recente.', incomeColor),
+      UpdateStatus.available => ('Versão ${u.latest!.version} disponível!', investColor),
+      UpdateStatus.error => ('Não foi possível verificar: ${u.error}', expenseColor),
+    };
+
+    return _Section(
+      title: 'Aparência e dados',
+      children: [
+        const SizedBox(height: 8),
+        _SettingRow(
+          title: 'Tema',
+          subtitle: const Text('"Sistema" segue o claro ou escuro do computador'),
+          actions: [
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'system', label: Text('Sistema')),
+                ButtonSegment(value: 'light', label: Text('Claro')),
+                ButtonSegment(value: 'dark', label: Text('Escuro')),
+              ],
+              selected: {st.themeMode},
+              onSelectionChanged: (v) => s.updateSettings(themeMode: v.first),
             ),
+          ],
+        ),
+        _SettingRow(
+          title: 'Saldo em conta hoje',
+          subtitle: const Text('Ponto de partida da projeção em Futuro'),
+          actions: [
+            OutlinedButton(
+              onPressed: () async {
+                final v = await askMoney(context, 'Saldo em conta hoje', initial: st.currentCash);
+                if (v != null) s.updateSettings(currentCash: v);
+              },
+              child: Text(brl(st.currentCash)),
+            ),
+          ],
+        ),
+        _SettingRow(
+          title: 'Inflação estimada',
+          subtitle: const Text('Usada para mostrar valores em dinheiro de hoje'),
+          actions: [
+            OutlinedButton(
+              onPressed: () async {
+                final v = await askMoney(context, 'Inflação anual (%)', initial: st.inflationRate * 100);
+                if (v != null) s.updateSettings(inflationRate: v / 100);
+              },
+              child: Text('${(st.inflationRate * 100).toStringAsFixed(2).replaceAll('.', ',')}% ao ano'),
+            ),
+          ],
+        ),
+        _SettingRow(
+          title: 'Backup',
+          subtitle: Text(
+            '${last == null ? 'Nenhum backup copiado ainda' : 'Último backup: ${DateFormat("d 'de' MMMM 'de' y", 'pt_BR').format(last)}'}. '
+            'Os dados ficam só neste computador: copie o backup e guarde num arquivo.',
+          ),
+          actions: [
             OutlinedButton.icon(
-              onPressed: () => _import(context, s),
-              icon: const Icon(Icons.paste),
+              onPressed: () => _restoreBackup(context, s),
+              icon: const Icon(Icons.paste, size: 18),
               label: const Text('Restaurar backup'),
             ),
-            TextButton.icon(
+            FilledButton.icon(
               onPressed: () async {
-                if (await confirmDialog(context, 'Apagar tudo', 'Isso apaga TODOS os dados e não pode ser desfeito. Faça um backup antes.',
-                    confirm: 'Apagar tudo')) {
+                s.updateSettings(lastBackup: DateTime.now());
+                await Clipboard.setData(ClipboardData(text: s.exportJson()));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('Backup copiado para a área de transferência')));
+                }
+              },
+              icon: const Icon(Icons.copy, size: 18),
+              label: const Text('Copiar backup'),
+            ),
+          ],
+        ),
+        _SettingRow(
+          title: 'MoneyBuddy ${u.currentVersion}',
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                status,
+                style: TextStyle(color: statusColor, fontWeight: statusColor == null ? null : FontWeight.w500),
+              ),
+              if (u.phase != InstallPhase.none) Text(installPhaseText(u)),
+              if (u.status == UpdateStatus.available && !u.canSelfUpdate && u.selfUpdate.reason != null)
+                Text('Atualização automática indisponível: ${u.selfUpdate.reason}'),
+            ],
+          ),
+          actions: [
+            if (u.status == UpdateStatus.available && u.canSelfUpdate)
+              FilledButton.icon(
+                onPressed: u.installing ? null : () => startSelfUpdate(context),
+                icon: const Icon(Icons.system_update_alt, size: 18),
+                label: Text('Atualizar para ${u.latest!.version}'),
+              )
+            else if (u.status == UpdateStatus.available)
+              FilledButton.icon(
+                onPressed: u.openDownload,
+                icon: const Icon(Icons.download, size: 18),
+                label: Text('Baixar ${u.latest!.version}'),
+              ),
+            OutlinedButton(
+              onPressed: u.status == UpdateStatus.checking ? null : () => u.check(),
+              child: const Text('Procurar atualização'),
+            ),
+            TextButton(onPressed: u.openReleasePage, child: const Text('Ver todas as versões')),
+          ],
+        ),
+        _SettingRow(
+          title: 'Procurar atualizações automaticamente',
+          subtitle: const Text('Ao abrir o app'),
+          actions: [Switch(value: u.autoCheck, onChanged: u.setAutoCheck)],
+        ),
+        _SettingRow(
+          title: 'Apagar todos os dados',
+          subtitle: const Text('Não pode ser desfeito. Faça um backup antes.'),
+          last: true,
+          actions: [
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: expenseColor),
+              onPressed: () async {
+                if (await confirmDialog(
+                  context,
+                  'Apagar tudo',
+                  'Isso apaga TODOS os dados e não pode ser desfeito. Faça um backup antes.',
+                  confirm: 'Apagar tudo',
+                )) {
                   s.resetAll();
                 }
               },
-              icon: const Icon(Icons.delete_forever_outlined),
-              label: const Text('Apagar todos os dados'),
+              icon: const Icon(Icons.delete_forever_outlined, size: 18),
+              label: const Text('Apagar tudo'),
             ),
-          ]),
-        ]),
-      ),
-    ]);
-  }
-
-  Future<void> _import(BuildContext context, AppState s) async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Restaurar backup'),
-        content: SizedBox(
-          width: 500,
-          child: TextField(
-            controller: ctrl,
-            maxLines: 12,
-            decoration: const InputDecoration(hintText: 'Cole aqui o JSON do backup'),
-          ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Restaurar (substitui tudo)')),
-        ],
-      ),
+      ],
     );
-    if (ok != true) return;
-    try {
-      s.importJson(ctrl.text);
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup restaurado')));
-    } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('JSON inválido: $e')));
-    }
   }
 }
 
-class _UpdatesCard extends StatelessWidget {
-  const _UpdatesCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final u = context.watch<UpdateService>();
-    final statusText = switch (u.status) {
-      UpdateStatus.idle => 'Ainda não verificado nesta sessão.',
-      UpdateStatus.checking => 'Verificando...',
-      UpdateStatus.upToDate => 'Você está na versão mais recente.',
-      UpdateStatus.available => 'Versão ${u.latest!.version} disponível!',
-      UpdateStatus.error => 'Não foi possível verificar: ${u.error}',
-    };
-    return SectionCard(
-      title: 'Sobre e atualizações',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.asset('assets/icon/icon.png', width: 48, height: 48),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('MoneyBuddy ${u.currentVersion}', style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(statusText, style: Theme.of(context).textTheme.bodySmall),
-              if (u.phase != InstallPhase.none)
-                Text(installPhaseText(u), style: Theme.of(context).textTheme.bodySmall),
-              if (u.status == UpdateStatus.available && !u.canSelfUpdate && u.selfUpdate.reason != null)
-                Text('Atualização automática indisponível: ${u.selfUpdate.reason}',
-                    style: Theme.of(context).textTheme.bodySmall),
-            ]),
-          ),
-        ]),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Verificar atualizações automaticamente'),
-          value: u.autoCheck,
-          onChanged: u.setAutoCheck,
+Future<void> _restoreBackup(BuildContext context, AppState s) async {
+  final ctrl = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Restaurar backup'),
+      content: SizedBox(
+        width: 500,
+        child: TextField(
+          controller: ctrl,
+          maxLines: 12,
+          decoration: const InputDecoration(hintText: 'Cole aqui o JSON do backup'),
         ),
-        Wrap(spacing: 12, runSpacing: 8, children: [
-          FilledButton.tonalIcon(
-            onPressed: u.status == UpdateStatus.checking ? null : () => u.check(),
-            icon: const Icon(Icons.refresh),
-            label: const Text('Verificar agora'),
-          ),
-          if (u.status == UpdateStatus.available && u.canSelfUpdate)
-            FilledButton.icon(
-              onPressed: u.installing ? null : () => startSelfUpdate(context),
-              icon: const Icon(Icons.system_update_alt),
-              label: Text('Atualizar para ${u.latest!.version}'),
-            )
-          else if (u.status == UpdateStatus.available)
-            FilledButton.icon(
-              onPressed: u.openDownload,
-              icon: const Icon(Icons.download),
-              label: Text('Baixar ${u.latest!.version}'),
-            ),
-          TextButton(onPressed: u.openReleasePage, child: const Text('Ver todas as versões')),
-        ]),
-      ]),
-    );
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Restaurar (substitui tudo)')),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    s.importJson(ctrl.text);
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup restaurado')));
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('JSON inválido: $e')));
   }
 }

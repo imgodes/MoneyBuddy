@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -13,117 +14,674 @@ import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'simulator_screen.dart';
 
+/// Título e subtítulo de Investimentos no cabeçalho da janela larga.
+const investmentsHeader = ('Investimentos', 'Quanto você tem, quanto rendeu e o aporte do mês');
+
+String _monthName(YearMonth ym) => DateFormat('MMMM', 'pt_BR').format(ym.firstDay);
+
 class InvestmentsScreen extends StatelessWidget {
-  const InvestmentsScreen({super.key});
+  /// Troca a aba do app (a etiqueta da caixinha leva a Planos).
+  final ValueChanged<int>? onNavigate;
+  const InvestmentsScreen({super.key, this.onNavigate});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final ym = s.selectedMonth;
-    final perf = {for (final i in s.data.investments) i.id: performanceOf(i, ym)};
-    final value = perf.values.fold(0.0, (a, p) => a + p.currentValue);
-    final invested = perf.values.fold(0.0, (a, p) => a + p.invested);
-    final gain = value - invested;
-    final planned = s.calc.investPlanned(ym);
-    final actual = s.calc.investActual(ym);
+    final list = s.data.investments;
+    final perf = {for (final i in list) i.id: performanceOf(i, ym)};
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: null,
-        onPressed: () => showFormSheet(context, const InvestmentForm()),
-        icon: const Icon(Icons.add),
-        label: const Text('Investimento'),
-      ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+    if (list.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      const EmptyState(
+                        icon: Icons.trending_up,
+                        message:
+                            'Nenhum investimento cadastrado.\n'
+                            'Cadastre suas aplicações e informe o saldo todo mês para ver quanto estão rendendo.',
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => showFormSheet(context, const InvestmentForm()),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Investimento'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _SimulatorLinks(),
+        ],
+      );
+    }
+
+    final wealth = _WealthCard(perf: perf, ym: ym);
+    final deposits = _DepositsCard(ym: ym);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              TileGrid(children: [
-                StatTile(label: 'Patrimônio investido', value: value, color: investColor, icon: Icons.account_balance),
-                StatTile(label: 'Total aportado', value: invested, icon: Icons.savings_outlined),
-                StatTile(
-                  label: 'Rendimento acumulado',
-                  value: gain,
-                  color: gain >= 0 ? incomeColor : expenseColor,
-                  icon: Icons.show_chart,
-                  subtitle: invested > 0 ? '${pct(gain / invested)} sobre o aportado' : null,
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LayoutBuilder(
+                  builder: (context, c) {
+                    if (c.maxWidth < 860) return Column(children: [wealth, const SizedBox(height: 12), deposits]);
+                    return IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(flex: 3, child: wealth),
+                          const SizedBox(width: 12),
+                          Expanded(flex: 2, child: deposits),
+                        ],
+                      ),
+                    );
+                  },
                 ),
-                StatTile(
-                  label: 'Aportes em ${ym.shortLabel}',
-                  value: actual,
-                  color: investColor,
-                  icon: Icons.add_card,
-                  subtitle: planned > 0
-                      ? (actual >= planned ? 'Meta de ${brl(planned)} batida!' : 'Falta ${brl(planned - actual)} da meta')
-                      : 'Sem meta definida',
-                ),
-              ]),
-              const SizedBox(height: 16),
-              Wrap(spacing: 12, runSpacing: 12, children: [
-                FilledButton.tonalIcon(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SimulatorScreen(initialTab: 0))),
-                  icon: const Icon(Icons.calculate_outlined),
-                  label: const Text('Simulador: quanto vou ter em X anos'),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SimulatorScreen(initialTab: 1))),
-                  icon: const Icon(Icons.beach_access_outlined),
-                  label: const Text('Independência financeira'),
-                ),
-              ]),
-              const SizedBox(height: 16),
-              if (s.data.investments.isEmpty)
-                const EmptyState(
-                  icon: Icons.trending_up,
-                  message: 'Nenhum investimento cadastrado.\nCadastre suas aplicações e atualize o saldo todo mês para ver quanto estão rendendo.',
-                )
-              else
-                Card(
-                  child: Column(children: [
-                    for (final i in s.data.investments) _InvestmentTile(inv: i, perf: perf[i.id]!, ym: ym),
-                  ]),
-                ),
-            ]),
+                const SizedBox(height: 12),
+                _InvestmentsTable(perf: perf, ym: ym, onNavigate: onNavigate),
+                const SizedBox(height: 12),
+                const _SimulatorLinks(),
+              ],
+            ),
           ),
         ),
-      ]),
+      ],
     );
   }
 }
 
-class _InvestmentTile extends StatelessWidget {
+/// Patrimônio investido, rendimento e a divisão entre os investimentos.
+class _WealthCard extends StatelessWidget {
+  final Map<String, InvestmentPerformance> perf;
+  final YearMonth ym;
+  const _WealthCard({required this.perf, required this.ym});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final value = perf.values.fold(0.0, (a, p) => a + p.currentValue);
+    final invested = perf.values.fold(0.0, (a, p) => a + p.invested);
+    final gain = value - invested;
+
+    // Divisão: investimentos comuns em azul, caixinhas de planos em verde-azulado (cada um num tom).
+    const alphas = [1.0, 0.75, 0.55, 0.4, 0.3];
+    final parts = [
+      for (final i in s.data.investments)
+        if ((perf[i.id]?.currentValue ?? 0) > 0) (i, perf[i.id]!.currentValue, s.calc.planOfSavings(i) != null),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    var nInv = 0, nBox = 0;
+    final colored = [
+      for (final (i, v, box) in parts)
+        (
+          i,
+          v,
+          box,
+          (box ? planColor : investColor).withValues(alpha: alphas[math.min(box ? nBox++ : nInv++, alphas.length - 1)]),
+        ),
+    ];
+    final boxes = colored.where((p) => p.$3).toList();
+    final legend = [
+      for (final (i, v, box, color) in colored)
+        if (!box || boxes.length == 1) (i.name, v, color),
+      if (boxes.length > 1) ('Caixinhas de planos', boxes.fold(0.0, (a, p) => a + p.$2), planColor),
+    ];
+    String share(double v) => NumberFormat.percentPattern('pt_BR').format(value > 0 ? v / value : 0);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.account_balance_outlined, size: 18, color: investColor),
+                const SizedBox(width: 8),
+                Text(
+                  'Patrimônio investido',
+                  style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 16,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text(brl(value), style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600)),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    gain >= 0 ? '+${brl(gain)} de rendimento' : '${brl(gain)} de perda',
+                    style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: gain >= 0 ? incomeColor : expenseColor),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              invested > 0
+                  ? 'Você aportou ${brl(invested)}. O dinheiro já ${gain >= 0 ? 'rendeu' : 'perdeu'} '
+                        '${pct((gain / invested).abs())} sobre isso.'
+                  : 'Nenhum aporte registrado até ${ym.label}.',
+              style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            if (colored.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Semantics(
+                label: 'Divisão: ${colored.map((p) => '${p.$1.name} ${share(p.$2)}').join(', ')}',
+                child: ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      height: 14,
+                      child: Row(
+                        children: [
+                          for (var k = 0; k < colored.length; k++) ...[
+                            if (k > 0) const SizedBox(width: 2),
+                            Expanded(
+                              flex: math.max(1, (colored[k].$2 / value * 1000).round()),
+                              child: Container(color: colored[k].$4),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ExcludeSemantics(
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  children: [
+                    for (final (name, v, color) in legend)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+                          ),
+                          const SizedBox(width: 6),
+                          Text('$name ${share(v)}', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Aportes do mês: quanto já foi, quanto falta e onde, com "Registrar aporte".
+class _DepositsCard extends StatelessWidget {
+  final YearMonth ym;
+  const _DepositsCard({required this.ym});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final planned = s.calc.investPlanned(ym);
+    final actual = s.calc.investActual(ym);
+    final missing = [
+      for (final i in s.data.investments)
+        if (i.plannedFor(ym) - (i.contributions[ym.key] ?? 0) > 0.005) (i, i.plannedFor(ym) - (i.contributions[ym.key] ?? 0)),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Aportes de ${_monthName(ym)}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: brl(actual),
+                    style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  if (planned > 0)
+                    TextSpan(
+                      text: '  de ${brl(planned)}',
+                      style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+            if (planned > 0) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (actual / planned).clamp(0.0, 1.0),
+                  minHeight: 8,
+                  color: investColor,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (planned <= 0)
+              Text(
+                'Sem aporte mensal previsto. Defina em cada investimento quanto pretende aportar por mês.',
+                style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              )
+            else if (missing.isEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(color: incomeColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle, size: 18, color: incomeColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Meta do mês batida',
+                        style: t.bodyMedium?.copyWith(color: incomeColor, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              for (final (i, gap) in missing)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(8)),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Falta ${brl(gap)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              [i.name, if (s.calc.planOfSavings(i) case final p?) 'para ${p.name}'].join(' · '),
+                              style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                        FilledButton(onPressed: () => editDeposit(context, i, ym), child: const Text('Registrar aporte')),
+                      ],
+                    ),
+                  ),
+                ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, size: 16, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'No fim do mês, informe o saldo do extrato de cada investimento para ver o rendimento real.',
+                    style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tabela "Seus investimentos": taxa, situação do mês, saldo e quanto já rendeu.
+class _InvestmentsTable extends StatelessWidget {
+  final Map<String, InvestmentPerformance> perf;
+  final YearMonth ym;
+  final ValueChanged<int>? onNavigate;
+  const _InvestmentsTable({required this.perf, required this.ym, this.onNavigate});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final head = t.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500);
+    final month = _monthName(ym);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Seus investimentos', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => informBalances(context, ym),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                      label: const Text('Informar saldos'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => showFormSheet(context, const InvestmentForm()),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Investimento'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (context, c) {
+                final wide = c.maxWidth >= 680;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (wide)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                        child: Row(
+                          children: [
+                            Expanded(flex: 32, child: Text('Investimento', style: head)),
+                            Expanded(
+                              flex: 12,
+                              child: Text('Rende ao ano', style: head, textAlign: TextAlign.right),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 22, child: Text(month[0].toUpperCase() + month.substring(1), style: head)),
+                            Expanded(
+                              flex: 16,
+                              child: Text('Saldo', style: head, textAlign: TextAlign.right),
+                            ),
+                            Expanded(
+                              flex: 18,
+                              child: Text('Já rendeu', style: head, textAlign: TextAlign.right),
+                            ),
+                          ],
+                        ),
+                      ),
+                    for (final i in s.data.investments) ...[
+                      Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                      _InvestmentRow(inv: i, perf: perf[i.id]!, ym: ym, wide: wide, onNavigate: onNavigate),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InvestmentRow extends StatelessWidget {
   final Investment inv;
   final InvestmentPerformance perf;
   final YearMonth ym;
-  const _InvestmentTile({required this.inv, required this.perf, required this.ym});
+  final bool wide;
+  final ValueChanged<int>? onNavigate;
+  const _InvestmentRow({required this.inv, required this.perf, required this.ym, required this.wide, this.onNavigate});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final plan = s.calc.planOfSavings(inv);
+    final contrib = inv.contributions[ym.key] ?? 0;
+    final withdrawn = inv.withdrawals[ym.key] ?? 0;
+    final planned = inv.plannedFor(ym);
+
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(inv.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+            if (plan != null)
+              ActionChip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: const Icon(Icons.flag_outlined, size: 14),
+                label: Text('Plano: ${plan.name}', style: t.labelSmall),
+                tooltip: onNavigate == null ? null : 'Abrir Planos',
+                onPressed: onNavigate == null ? null : () => onNavigate!(6),
+              ),
+          ],
+        ),
+        Text(
+          [inv.type, perf.fromStatement ? 'saldo de ${perf.lastStatementMonth!.shortLabel}' : 'valor estimado'].join(' · '),
+          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+
+    Widget line(IconData icon, Color color, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: t.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w500),
+          ),
+        ),
+      ],
+    );
+    final status = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (contrib > 0) line(Icons.check_circle, incomeColor, 'Aportou ${brl(contrib)}'),
+        if (planned - contrib > 0.005) line(Icons.schedule, debtColor, 'Falta aportar ${brl(planned - contrib)}'),
+        if (withdrawn > 0) line(Icons.north_east, investColor, 'Resgate ${brl(withdrawn)}'),
+        if (contrib <= 0 && planned <= 0 && withdrawn <= 0)
+          Text('Sem aporte previsto', style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+      ],
+    );
+    final rate = Text(pct(inv.expectedAnnualRate), style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant));
+    final balance = Text(brl(perf.currentValue), style: const TextStyle(fontWeight: FontWeight.w600));
+    final gainColor = perf.gain >= 0 ? incomeColor : expenseColor;
+    final gain = Text(
+      '${perf.gain >= 0 ? '+' : ''}${brl(perf.gain)} · ${pct(perf.gainPct)}',
+      style: t.bodyMedium?.copyWith(color: gainColor, fontWeight: FontWeight.w500),
+      textAlign: TextAlign.right,
+    );
+
+    return InkWell(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InvestmentDetailScreen(id: inv.id))),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 4, vertical: 12),
+        child: wide
+            ? Row(
+                children: [
+                  Expanded(flex: 32, child: name),
+                  Expanded(
+                    flex: 12,
+                    child: Align(alignment: Alignment.centerRight, child: rate),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 22, child: status),
+                  Expanded(
+                    flex: 16,
+                    child: Align(alignment: Alignment.centerRight, child: balance),
+                  ),
+                  Expanded(
+                    flex: 18,
+                    child: Align(alignment: Alignment.centerRight, child: gain),
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: name),
+                      const SizedBox(width: 8),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [balance, gain]),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      status,
+                      Text(
+                        'rende ${pct(inv.expectedAnnualRate)} ao ano',
+                        style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// "Informar saldos": o saldo do extrato de cada investimento no fim do mês, de uma vez.
+Future<void> informBalances(BuildContext context, YearMonth ym) async {
+  final s = context.read<AppState>();
+  final list = s.data.investments;
+  final ctrls = {
+    for (final i in list)
+      i.id: TextEditingController(text: i.balances.containsKey(ym.key) ? moneyInput(i.balances[ym.key]!) : ''),
+  };
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Saldos no fim de ${ym.label}'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Copie o saldo do extrato de cada um. Deixe em branco o que não souber: o app continua estimando pela taxa.',
+                style: Theme.of(c).textTheme.bodyMedium,
+              ),
+              for (final i in list)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: MoneyField(
+                    controller: ctrls[i.id]!,
+                    label: i.name,
+                    required: false,
+                    helper: 'Estimado: ${brl(performanceOf(i, ym).currentValue)}',
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
+      ],
+    ),
+  );
+  if (saved != true) return;
+  for (final i in list) {
+    final text = ctrls[i.id]!.text.trim();
+    final v = text.isEmpty ? null : parseMoney(text);
+    if (v != i.balances[ym.key]) s.setBalance(i, ym, v);
+  }
+}
+
+/// Atalhos para os simuladores.
+class _SimulatorLinks extends StatelessWidget {
+  const _SimulatorLinks();
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final contrib = inv.contributions[ym.key] ?? 0;
-    final withdrawn = inv.withdrawals[ym.key] ?? 0;
-    final plan = context.read<AppState>().calc.planOfSavings(inv);
-    return ListTile(
-      leading: const CircleAvatar(backgroundColor: Color(0x224A78C2), child: Icon(Icons.trending_up, color: investColor)),
-      title: Text(inv.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text([
-        if (plan != null) 'caixinha: ${plan.name}',
-        inv.type,
-        'esperado ${pct(inv.expectedAnnualRate)} a.a.',
-        if (contrib > 0) 'aporte ${ym.shortLabel}: ${brl(contrib)}',
-        if (withdrawn > 0) 'resgate ${ym.shortLabel}: ${brl(withdrawn)}',
-        perf.fromStatement ? 'saldo de ${perf.lastStatementMonth!.shortLabel}' : 'valor estimado',
-      ].join(' · ')),
-      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Text(brl(perf.currentValue), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-        Text(
-          '${perf.gain >= 0 ? '+' : ''}${brl(perf.gain)} (${pct(perf.gainPct)})',
-          style: t.bodySmall?.copyWith(color: perf.gain >= 0 ? incomeColor : expenseColor),
+    final scheme = Theme.of(context).colorScheme;
+    Widget link(IconData icon, String title, String subtitle, int tab) => Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SimulatorScreen(initialTab: tab))),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: investColor.withValues(alpha: 0.15), shape: BoxShape.circle),
+                child: Icon(icon, color: investColor),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(subtitle, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward, color: scheme.primary),
+            ],
+          ),
         ),
-      ]),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InvestmentDetailScreen(id: inv.id))),
+      ),
+    );
+    return TileGrid(
+      minTileWidth: 320,
+      children: [
+        link(Icons.calculate_outlined, 'Quanto vou ter em X anos?', 'Simule aportes e rentabilidade', 0),
+        link(Icons.beach_access_outlined, 'Independência financeira', 'Quando os rendimentos pagam suas contas', 1),
+      ],
     );
   }
 }
