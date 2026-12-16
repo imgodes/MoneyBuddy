@@ -34,6 +34,52 @@ class MonthSelector extends StatelessWidget {
   }
 }
 
+/// Ícone ⓘ ao lado de um termo. A explicação aparece ao passar o mouse, ao chegar pelo teclado (Tab)
+/// ou ao clicar, sem abrir janela nem tirar a pessoa do que está fazendo.
+class InfoTip extends StatefulWidget {
+  /// O termo explicado, para o leitor de tela ("O que é Livre para gastar?").
+  final String term;
+  final String message;
+  final double size;
+  const InfoTip({super.key, required this.term, required this.message, this.size = 18});
+
+  @override
+  State<InfoTip> createState() => _InfoTipState();
+}
+
+class _InfoTipState extends State<InfoTip> {
+  final _tip = GlobalKey<TooltipState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      key: _tip,
+      message: widget.message,
+      triggerMode: TooltipTriggerMode.manual,
+      showOnFocus: true,
+      excludeFromSemantics: true,
+      waitDuration: const Duration(milliseconds: 250),
+      showDuration: const Duration(seconds: 10),
+      constraints: const BoxConstraints(maxWidth: 320),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Semantics(
+        button: true,
+        label: 'O que é ${widget.term}?',
+        hint: widget.message,
+        child: InkResponse(
+          radius: widget.size,
+          onTap: () => _tip.currentState?.ensureTooltipVisible(),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(Icons.info_outline, size: widget.size, color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SectionCard extends StatelessWidget {
   final String? title;
   final Widget? trailing;

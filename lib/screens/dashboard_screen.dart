@@ -181,17 +181,19 @@ class _FreeToSpendCard extends StatelessWidget {
     final monthName = DateFormat('MMMM', 'pt_BR').format(ym.dateWithDay(1));
     final String title;
     final String text;
+    // O que entra no cálculo (MonthSummary.balanceExpected): entradas, com resgates de caixinha,
+    // menos o previsto para sair. Em mês encerrado, menos o que saiu de fato.
+    const expected = 'contas fixas e gastos variáveis (o orçado ou o já gasto, o que for maior), '
+        'parcelas de dívidas e a meta de investimentos (ou o aporte feito, se for maior).';
     if (m.closed) {
       title = 'Sobrou em ${ym.label}';
-      text = 'Entradas do mês menos tudo o que saiu.';
+      text = 'Entradas do mês, com resgates de caixinha, menos tudo o que saiu: gastos, parcelas e aportes.';
     } else if (current) {
       title = 'Livre para gastar até $lastDay de $monthName';
-      text = free >= 0
-          ? 'É o que sobra depois de pagar tudo o que está previsto e guardar a meta de investimentos.'
-          : 'As saídas previstas passam as entradas do mês.';
+      text = 'Entradas do mês, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
     } else {
       title = 'Previsto para sobrar em ${ym.label}';
-      text = 'Entradas previstas menos tudo o que está previsto sair, com a meta de investimentos.';
+      text = 'Entradas previstas, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
     }
     final daysLeft = lastDay - today.day + 1;
     return Card(
@@ -202,9 +204,10 @@ class _FreeToSpendCard extends StatelessWidget {
           Row(children: [
             Icon(Icons.savings_outlined, size: 18, color: incomeColor),
             const SizedBox(width: 8),
-            Expanded(child: Text(title, style: t.bodyMedium?.copyWith(color: muted, fontWeight: FontWeight.w500))),
+            Flexible(child: Text(title, style: t.bodyMedium?.copyWith(color: muted, fontWeight: FontWeight.w500))),
+            InfoTip(term: m.closed ? 'Sobrou' : 'Livre para gastar', message: text),
           ]),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 16, runSpacing: 4, children: [
             Text(brl(free), style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: color)),
             if (current && free > 0)
@@ -219,8 +222,6 @@ class _FreeToSpendCard extends StatelessWidget {
                 ])),
               ),
           ]),
-          const SizedBox(height: 8),
-          Text(text, style: t.bodyMedium?.copyWith(color: muted)),
           if (!m.closed && m.pending > 0.004)
             Align(
               alignment: Alignment.centerLeft,
@@ -620,7 +621,23 @@ class _HealthCard extends StatelessWidget {
     final band = _colors[(health.score / 20).floor().clamp(0, _colors.length - 1)];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Expanded(child: Text('Saúde financeira', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
+        Expanded(
+          child: Row(children: [
+            Flexible(
+              child: Text(
+                'Saúde financeira',
+                overflow: TextOverflow.ellipsis,
+                style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const InfoTip(
+              term: 'Saúde financeira',
+              message: 'Nota de 0 a 100 para o mês. Até 40 pontos pelo quanto sobra da renda (nota cheia ao sobrar 20%), '
+                  'até 25 por dívidas pesarem pouco (zero a partir de 30% da renda), até 20 pelas categorias dentro '
+                  'do orçamento e até 15 pela meta de aportes do mês.',
+            ),
+          ]),
+        ),
         Text('de 0 a 100', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
       ]),
       const SizedBox(height: 8),

@@ -768,8 +768,30 @@ class _ScenarioTableState extends State<ScenarioTable> {
                   DataColumn(label: Text('Mês')),
                   DataColumn(label: Text('Entra'), numeric: true),
                   DataColumn(label: Text('Sai + aportes'), numeric: true),
-                  DataColumn(label: Text('Sobra'), numeric: true),
-                  DataColumn(label: Text('Em conta'), numeric: true),
+                  DataColumn(
+                    label: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('Sobra'),
+                      InfoTip(
+                        term: 'Sobra',
+                        size: 16,
+                        message: 'O que entra no mês menos o que sai e os aportes. Negativa: o mês fecha no vermelho '
+                            'e a diferença sai do dinheiro em conta.',
+                      ),
+                    ]),
+                    numeric: true,
+                  ),
+                  DataColumn(
+                    label: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('Em conta'),
+                      InfoTip(
+                        term: 'Em conta',
+                        size: 16,
+                        message: 'Quanto deve haver na conta no fim do mês: o saldo inicial deste mês mais as sobras '
+                            '(menos as faltas) de cada mês até ali.',
+                      ),
+                    ]),
+                    numeric: true,
+                  ),
                 ],
                 rows: [
                   for (var i = 0; i < shown; i++)
