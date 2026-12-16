@@ -21,7 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:money_buddy/data/app_state.dart';
 import 'package:money_buddy/data/demo_data.dart';
 import 'package:money_buddy/main.dart';
-import 'package:money_buddy/logic/scenario.dart';
 import 'package:money_buddy/screens/home_shell.dart';
 import 'package:money_buddy/services/update_service.dart';
 import 'package:money_buddy/utils/month.dart';
@@ -145,12 +144,8 @@ void main() {
   }
 
   testWidgets('telas do README', (tester) async {
-    final state = await start(tester);
+    await start(tester);
     await _shot(tester, 'resumo');
-    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Orçamento por categoria')), alignment: 0));
-    await _shot(tester, 'resumo-categorias');
-    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Parcelas').first), alignment: 0));
-    await _shot(tester, 'resumo-parcelas');
 
     await _go(tester, 'Agenda');
     await _shot(tester, 'vencimentos');
@@ -167,39 +162,9 @@ void main() {
 
     await _go(tester, 'Planos');
     await _shot(tester, 'planos');
-    // "Posso comprar?" da viagem, dentro do cartão do plano.
-    await tester.ensureVisible(find.text('Posso comprar?').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Posso comprar?').last);
-    await tester.pumpAndSettle();
-    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('Viagem de férias').first), alignment: 0));
-    await _shot(tester, 'plano-posso-comprar');
 
     await _go(tester, 'Futuro');
     await _shot(tester, 'futuro');
-
-    // "E se...?": salário +10%, uma compra nova parcelada, investir mais e adiantar o notebook.
-    final next = YearMonth.now().add(1);
-    state.upsertAdjustment(IncomeChange('sim-salario', value: 0.10, percent: true, from: next));
-    state.upsertAdjustment(NewInstallment('sim-celular', description: 'Celular novo', amount: 350, count: 10, from: next));
-    state.upsertAdjustment(ExtraInvestment('sim-aporte', amount: 300, from: YearMonth.now()));
-    await tester.pumpAndSettle();
-    final adiantar = find.descendant(
-      of: find.ancestor(of: find.text('Notebook'), matching: find.byType(Row)).first,
-      matching: find.text('Adiantar'),
-    );
-    await tester.ensureVisible(adiantar);
-    await tester.pumpAndSettle();
-    await tester.tap(adiantar);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('−10%'));
-    await _shot(tester, 'futuro-adiantar');
-    await tester.tap(find.text('Adicionar'));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() => Scrollable.ensureVisible(tester.element(find.text('E se...?')), alignment: 0.15));
-    await _shot(tester, 'futuro-simulador');
-    state.clearScenario();
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Importar fatura').first);
     await tester.pumpAndSettle();
@@ -210,21 +175,6 @@ void main() {
 
     await tester.tap(find.text('Configurações').first);
     await _shot(tester, 'configuracoes');
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await tester.pumpAndSettle();
-
-    await _go(tester, 'Investimentos');
-    await tester.ensureVisible(find.text('Quanto vou ter em X anos?'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Quanto vou ter em X anos?'));
-    await _shot(tester, 'simulador');
-    expect(tester.takeException(), isNull);
-    debugDisableShadows = true;
-  });
-
-  testWidgets('resumo no tema escuro', (tester) async {
-    await start(tester, brightness: Brightness.dark);
-    await _shot(tester, 'resumo-escuro');
     expect(tester.takeException(), isNull);
     debugDisableShadows = true;
   });
