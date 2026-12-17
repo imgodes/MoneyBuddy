@@ -102,6 +102,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Livre para gastar = saldo inicial (100) + entradas (2.000) − previsto sair (600 + 300 + 200),
+    // igual ao "Fim do mês previsto".
+    final livre = find.ancestor(of: find.textContaining('Livre para gastar'), matching: find.byType(Card)).first;
+    expect(find.descendant(of: livre, matching: find.text('R\$ 1.000,00')), findsOneWidget);
+    expect(find.text('Fim do mês: R\$ 1.000,00 previsto'), findsOneWidget);
+
     expect(find.textContaining('falta sair R\$ 500,00'), findsOneWidget);
     await tester.tap(find.textContaining('falta sair R\$ 500,00'));
     await tester.pumpAndSettle();

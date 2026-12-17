@@ -374,6 +374,7 @@ class _DebtCard extends StatelessWidget {
       messenger.showSnackBar(
         SnackBar(
           content: Text(paid ? 'Parcela desmarcada: ${d.name}' : 'Parcela paga: ${d.name}'),
+          persist: false,
           action: SnackBarAction(label: 'Desfazer', onPressed: () => s.toggleDue(d, ym)),
         ),
       );
@@ -396,6 +397,7 @@ class _DebtCard extends StatelessWidget {
       messenger.showSnackBar(
         SnackBar(
           content: const Text('Simulação guardada em Futuro › E se...? Seus dados não mudam.'),
+          persist: false,
           action: onNavigate == null ? null : SnackBarAction(label: 'Ver', onPressed: () => onNavigate!(5)),
         ),
       );

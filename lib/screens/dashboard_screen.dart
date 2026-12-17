@@ -48,7 +48,7 @@ class DashboardScreen extends StatelessWidget {
     final timeline = calc.installmentTimeline(ym, horizon);
     void showPending() => showDialog<void>(context: context, builder: (_) => _PendingDialog(ym: ym));
 
-    final free = KeyedSubtree(key: TourKeys.homeFree, child: _FreeToSpendCard(summary: m, ym: ym, onExplain: showPending));
+    final free = KeyedSubtree(key: TourKeys.homeFree, child: _FreeToSpendCard(summary: m, ym: ym, base: base, onExplain: showPending));
     final flow = KeyedSubtree(
       key: TourKeys.homeFlow,
       child: _FlowCard(
@@ -161,12 +161,14 @@ class _IconDot extends StatelessWidget {
       );
 }
 
-/// "Livre para gastar": o que sobra no mês depois de tudo o que está previsto e da meta de investimentos.
+/// "Livre para gastar": o saldo inicial do mês mais o que sobra depois de tudo o que está previsto e da
+/// meta de investimentos (é o "Fim do mês previsto"). Em mês encerrado, só o resultado do mês.
 class _FreeToSpendCard extends StatelessWidget {
   final MonthSummary summary;
   final YearMonth ym;
+  final double base;
   final VoidCallback onExplain;
-  const _FreeToSpendCard({required this.summary, required this.ym, required this.onExplain});
+  const _FreeToSpendCard({required this.summary, required this.ym, required this.base, required this.onExplain});
 
   @override
   Widget build(BuildContext context) {
@@ -175,14 +177,14 @@ class _FreeToSpendCard extends StatelessWidget {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final today = DateTime.now();
     final current = ym == YearMonth.fromDate(today);
-    final free = m.balanceExpected;
+    final free = m.closed ? m.balanceExpected : base + m.balanceExpected;
     final color = free >= 0 ? incomeColor : expenseColor;
     final lastDay = ym.dateWithDay(31).day;
     final monthName = DateFormat('MMMM', 'pt_BR').format(ym.dateWithDay(1));
     final String title;
     final String text;
-    // O que entra no cálculo (MonthSummary.balanceExpected): entradas, com resgates de caixinha,
-    // menos o previsto para sair. Em mês encerrado, menos o que saiu de fato.
+    // O que entra no cálculo: saldo inicial + MonthSummary.balanceExpected (entradas, com resgates de
+    // caixinha, menos o previsto para sair). Em mês encerrado, só entradas menos o que saiu de fato.
     const expected = 'contas fixas e gastos variáveis (o orçado ou o já gasto, o que for maior), '
         'parcelas de dívidas e a meta de investimentos (ou o aporte feito, se for maior).';
     if (m.closed) {
@@ -190,10 +192,10 @@ class _FreeToSpendCard extends StatelessWidget {
       text = 'Entradas do mês, com resgates de caixinha, menos tudo o que saiu: gastos, parcelas e aportes.';
     } else if (current) {
       title = 'Livre para gastar até $lastDay de $monthName';
-      text = 'Entradas do mês, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
+      text = 'Saldo inicial do mês mais as entradas, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
     } else {
       title = 'Previsto para sobrar em ${ym.label}';
-      text = 'Entradas previstas, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
+      text = 'Saldo inicial do mês mais as entradas previstas, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
     }
     final daysLeft = lastDay - today.day + 1;
     return Card(

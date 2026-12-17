@@ -255,6 +255,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: Text('${i.isIncome ? 'Recebido' : 'Pago'}: ${i.title}'),
+        persist: false,
         action: SnackBarAction(label: 'Desfazer', onPressed: () => s.toggleDue(i.source, i.month)),
       ),
     );

@@ -42,6 +42,7 @@ Future<void> editOpeningBalance(BuildContext context, AppState s, YearMonth ym) 
         'O calculado era ${brl(calculated)}. A diferença de ${brl((value - calculated).abs())} '
         'pode ser algo que não foi lançado em $prevName.',
       ),
+      persist: false,
       action: SnackBarAction(label: 'Desfazer', onPressed: () => s.setOpeningBalance(ym, informed)),
     ),
   );

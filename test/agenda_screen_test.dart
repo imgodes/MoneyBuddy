@@ -94,8 +94,11 @@ void main() {
     // Em "Tudo", o que já foi pago aparece em "Pago e recebido" com "Desfazer".
     await tester.tap(find.text('Pagar'));
     await tester.pumpAndSettle();
-    ScaffoldMessenger.of(tester.element(find.text('Agenda de contas'))).removeCurrentSnackBar();
+    // O aviso com "Desfazer" some sozinho, sem precisar clicar.
+    expect(find.text('Pago: Aluguel'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    expect(find.text('Pago: Aluguel'), findsNothing);
     await tester.tap(find.text('Tudo'));
     await tester.pumpAndSettle();
     expect(find.text('Pago e recebido'), findsOneWidget);

@@ -118,6 +118,7 @@ class _EntriesScreenState extends State<EntriesScreen> {
       SnackBar(
         content: Text(n == 1 ? '1 lançamento excluído' : '$n lançamentos excluídos'),
         duration: const Duration(seconds: 8),
+        persist: false,
         action: SnackBarAction(
           label: 'Desfazer',
           onPressed: () {

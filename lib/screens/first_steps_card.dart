@@ -49,6 +49,7 @@ class FirstStepsCard extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Primeiros passos concluídos e balões de ajuda desligados. Para rever, vá em Configurações.'),
+        persist: false,
         action: SnackBarAction(
           label: 'Desfazer',
           onPressed: () => s.updateFirstSteps(done: false, hidden: hidden, tipsOff: tipsOff),
