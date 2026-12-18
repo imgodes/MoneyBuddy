@@ -463,7 +463,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _Option(
           icon: Icons.upload_file,
           title: 'Importar a fatura atual do cartão',
-          text: 'As compras parceladas já trazem as parcelas que faltam. Nubank (CSV), Inter e Itaú (PDF ou planilha).',
+          text: 'As compras parceladas já trazem as parcelas que faltam. Nubank (CSV), Inter, Itaú e Mercado Pago (PDF) e Itaú (planilha).',
           onTap: () => openImport(context),
         ),
         const SizedBox(height: 20),

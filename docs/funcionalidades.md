@@ -60,6 +60,7 @@ Botão **Importar fatura** no menu. Três etapas: escolher o arquivo, revisar e 
 - **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
 - **Inter**: PDF da fatura. O vencimento e o total são lidos do documento, e o app confere se a soma dos lançamentos bate com o total. Inclui *Pix no crédito* (à vista e parcelado).
 - **Itaú**: PDF da fatura, com os lançamentos do titular e dos cartões adicionais, compras internacionais (com o repasse de IOF) e *Pix no crédito*. O ano de cada lançamento vem da data de emissão; as parcelas das próximas faturas não são importadas.
+- **Mercado Pago**: PDF da fatura do cartão de crédito, com as compras de cada cartão (físico e virtual) e os encargos da fatura (juros do rotativo, multa, IOF, juros de mora). O vencimento, o fechamento e o total vêm do documento; o ano de cada lançamento vem da data de emissão.
 - **Itaú (planilha .xlsx)**: o "Demonstrativo de lançamentos" exportado pelo Itaú, **inclusive da fatura ainda aberta**. Dá para importar várias vezes ao longo do mês e depois a fatura fechada: o que já entrou é reconhecido.
 - Tudo entra em **Sem categoria** para você categorizar depois.
 - Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos vêm desmarcados.

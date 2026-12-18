@@ -109,11 +109,11 @@ O workflow [`release.yml`](.github/workflows/release.yml) roda os testes, gera `
 - `lib/services/update_service.dart` – verificação de atualizações via GitHub Releases
 - `lib/services/self_updater.dart` – download verificado e instalação automática por sistema
 - `lib/services/mac_migration.dart` – cópia única dos dados da antiga sandbox do macOS (até a 1.1)
-- `lib/import/` – leitura das faturas (Nubank CSV, Inter e Itaú PDF, Itaú .xlsx) e regras de importação e mesclagem
+- `lib/import/` – leitura das faturas (Nubank CSV, Inter, Itaú e Mercado Pago PDF, Itaú .xlsx, extrato Santander CSV) e regras de importação e mesclagem
 - `packaging/` – scripts dos instaladores (DMG, Inno Setup, .deb)
 - `lib/screens/` – telas
 
 ## Fase 2 (planejado)
 
 - Integração com a B3 para importar posição de investimentos.
-- Importação de faturas de outros bancos (hoje: Nubank, Inter e Itaú).
+- Importação de faturas de outros bancos (hoje: Nubank, Inter, Itaú e Mercado Pago).

@@ -3,6 +3,7 @@
 // Formatos suportados:
 //  - Nubank: CSV "date,title,amount" (exportado pelo app/site).
 //  - Inter: PDF da fatura (o texto é extraído antes e passado para [InterStatementParser]).
+//  - Mercado Pago: PDF da fatura do cartão ([MercadoPagoStatementParser]).
 //  - Itaú: PDF da fatura ([ItauStatementParser]) e a planilha .xlsx de lançamentos, inclusive da
 //    fatura ainda aberta ([ItauXlsxParser]; a planilha é lida antes por xlsx_reader.dart).
 //
@@ -66,7 +67,7 @@ class ParsedStatement {
   final String bank;
   final List<StatementItem> items;
 
-  /// Vencimento informado na fatura (Inter, Itaú). Nubank CSV não traz.
+  /// Vencimento informado na fatura (Inter, Itaú, Mercado Pago). Nubank CSV não traz.
   final DateTime? dueDate;
 
   /// Total da fatura informado no documento (para conferência).
@@ -508,6 +509,133 @@ class ItauStatementParser {
       throw StatementFormatException('Nenhum lançamento encontrado na fatura do Itaú.');
     }
     return ParsedStatement(bank: 'Itaú', items: items, dueDate: due, total: total);
+  }
+
+  static DateTime _date(RegExpMatch m) => DateTime(int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!));
+}
+
+// ---------------------------------------------------------------------------
+// Mercado Pago (texto extraído do PDF)
+
+/// Fatura do cartão de crédito Mercado Pago. Os lançamentos vêm como "DD/MM DESCRIÇÃO R$ VALOR",
+/// sem o ano (deduzido da data de emissão), em "Detalhes de consumo":
+///  - "Movimentações na fatura": pagamento da fatura anterior (nunca importado) e encargos
+///    (juros do rotativo, multa, IOF, juros de mora);
+///  - uma tabela por cartão ("Cartão Visa [************1234]"), com "Total R$ ..." no fim;
+///  - parcelas como "LOJA Parcela 4 de 4", com a data da compra.
+class MercadoPagoStatementParser {
+  static bool looksLike(String text) {
+    final t = text.toLowerCase();
+    return t.contains('mercado pago') && t.contains('movimentações na fatura');
+  }
+
+  static final _item = RegExp(r'^(\d{2})/(\d{2})\s+(.+?)\s+(-\s*)?R\$\s*(-\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})$');
+  static final _issued = RegExp(r'^Emitida em:\s*(\d{2})/(\d{2})/(\d{4})', caseSensitive: false);
+  static final _due = RegExp(r'^(?:Vencimento:\s*)?(\d{2})/(\d{2})/(\d{4})$', caseSensitive: false);
+  static final _closing = RegExp(r'^Fechamento da fatura\s+(\d{2})/(\d{2})/(\d{4})', caseSensitive: false);
+  static final _amount = RegExp(r'^R\$\s*(-?\s*[\d.]+,\d{2})$');
+  static final _card = RegExp(r'^Cart[ãa]o\s.*\[\**(\d{4})\]', caseSensitive: false);
+  static final _fee = RegExp(r'juros|multa|iof|encargo|tarifa', caseSensitive: false);
+  static final _credit = RegExp(r'^(estorno|devolu|reembolso|cr[ée]dito|cashback|ajuste)', caseSensitive: false);
+
+  static ParsedStatement parse(String text) {
+    final lines = text.split(RegExp(r'\r?\n')).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    DateTime? due, issued, closing;
+    double? total;
+    for (var k = 0; k < lines.length; k++) {
+      final l = lines[k];
+      final lower = l.toLowerCase();
+      final next = k + 1 < lines.length ? lines[k + 1] : '';
+      final e = _issued.firstMatch(l);
+      if (e != null) issued ??= _date(e);
+      final c = _closing.firstMatch(l);
+      if (c != null) closing ??= _date(c);
+      // "Vence em" e "Total a pagar" têm o valor na linha de baixo; "Vencimento: dd/mm/aaaa" na mesma.
+      if (lower.startsWith('vencimento:')) {
+        final d = _due.firstMatch(l);
+        if (d != null) due ??= _date(d);
+      }
+      if (lower == 'vence em') {
+        final d = _due.firstMatch(next);
+        if (d != null) due ??= _date(d);
+      }
+      if (lower == 'total a pagar') {
+        final a = _amount.firstMatch(next);
+        if (a != null) total ??= parseBrAmount(a.group(1)!);
+      }
+    }
+    final ref = issued ?? closing ?? due ?? DateTime.now();
+
+    DateTime dateOf(int day, int month) {
+      final d = DateTime(ref.year, month, day);
+      // Nada é lançado depois da emissão: se "passou", é do ano anterior (ex.: 28/12 numa fatura de janeiro).
+      return d.isAfter(ref.add(const Duration(days: 7))) ? DateTime(ref.year - 1, month, day) : d;
+    }
+
+    final items = <StatementItem>[];
+    String? section; // 'movements' (pagamentos e encargos) ou 'card'
+    String? suffix;
+    for (final line in lines) {
+      final lower = line.toLowerCase();
+      if (lower.startsWith('movimentações na fatura')) {
+        section = 'movements';
+        suffix = null;
+        continue;
+      }
+      final cm = _card.firstMatch(line);
+      if (cm != null && section != null) {
+        section = 'card';
+        suffix = cm.group(1);
+        continue;
+      }
+      // Depois dos lançamentos vêm as páginas de parcelamento e de informações do cartão.
+      if (lower.startsWith('parcele a fatura') || lower.startsWith('seu cartão de crédito') || lower.startsWith('datas importantes')) {
+        section = null;
+        continue;
+      }
+      if (section == null) continue;
+
+      final m = _item.firstMatch(line);
+      if (m == null) continue; // cabeçalho da tabela, "Total R$ ...", nome e vencimento repetidos na página
+      final day = int.parse(m.group(1)!), month = int.parse(m.group(2)!);
+      if (month < 1 || month > 12 || day < 1 || day > 31) continue;
+      final desc = m.group(3)!.trim();
+      final negative = m.group(4) != null || m.group(5) != null;
+      var value = parseBrAmount(m.group(6)!) * (negative ? -1 : 1);
+      final lowerDesc = desc.toLowerCase();
+      final ItemKind kind;
+      final movements = section == 'movements';
+      if (movements && lowerDesc.startsWith('pagamento')) {
+        // A fatura mostra o pagamento como valor positivo; aqui crédito é negativo, como nos outros bancos.
+        kind = ItemKind.payment;
+        value = -value.abs();
+      } else if (value < 0 || (movements && _credit.hasMatch(desc))) {
+        kind = ItemKind.refund;
+        value = -value.abs();
+      } else if (movements && _fee.hasMatch(desc)) {
+        kind = ItemKind.fee;
+      } else {
+        kind = _classify(desc, value);
+      }
+      final (base, i, n) = splitInstallment(desc);
+      items.add(
+        StatementItem(
+          date: dateOf(day, month),
+          description: desc,
+          baseDescription: base,
+          amount: value,
+          installment: i,
+          installments: n,
+          kind: kind,
+          cardSuffix: suffix,
+        ),
+      );
+    }
+
+    if (items.where((i) => i.kind != ItemKind.payment).isEmpty) {
+      throw StatementFormatException('Nenhum lançamento encontrado na fatura do Mercado Pago.');
+    }
+    return ParsedStatement(bank: 'Mercado Pago', items: items, dueDate: due, total: total, closingDate: closing);
   }
 
   static DateTime _date(RegExpMatch m) => DateTime(int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!));

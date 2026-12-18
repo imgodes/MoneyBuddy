@@ -42,7 +42,8 @@ Future<ParsedStatement> readStatement(String fileName, Uint8List bytes) async {
   final text = await extractPdfText(Uint8List.fromList(trimPdfPrefix(bytes)));
   if (InterStatementParser.looksLike(text)) return InterStatementParser.parse(text);
   if (ItauStatementParser.looksLike(text)) return ItauStatementParser.parse(text);
-  throw StatementFormatException('PDF não reconhecido. Suportado: faturas do Inter e do Itaú.');
+  if (MercadoPagoStatementParser.looksLike(text)) return MercadoPagoStatementParser.parse(text);
+  throw StatementFormatException('PDF não reconhecido. Suportado: faturas do Inter, do Itaú e do Mercado Pago.');
 }
 
 bool _containsPdfSignature(Uint8List bytes) {

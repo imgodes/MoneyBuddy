@@ -16,7 +16,7 @@ import '../utils/month.dart';
 import '../widgets/common.dart';
 import 'bank_import_view.dart';
 
-/// Importação de faturas (Nubank CSV / Inter e Itaú PDF / Itaú planilha) e de extratos de conta
+/// Importação de faturas (Nubank CSV / Inter, Itaú e Mercado Pago PDF / Itaú planilha) e de extratos de conta
 /// (Santander CSV, revisados em [BankImportView]). Tudo entra como "Sem categoria".
 ///
 /// O que já está no app é mesclado: lançamentos iguais não duplicam, os lançados à mão (ou vindos de
@@ -164,6 +164,7 @@ class _ImportScreenState extends State<ImportScreen> {
         'Nubank' => 0xFF820AD1,
         'Inter' => 0xFFFF7A00,
         'Itaú' => 0xFFEC7000,
+        'Mercado Pago' => 0xFF00B1EA,
         _ => 0xFF5C6BC0,
       },
     );
@@ -288,6 +289,7 @@ class _ImportScreenState extends State<ImportScreen> {
                           ('Nubank', 'arquivo CSV exportado pelo app'),
                           ('Inter', 'PDF da fatura'),
                           ('Itaú', 'PDF da fatura ou planilha .xlsx de lançamentos (também da fatura aberta)'),
+                          ('Mercado Pago', 'PDF da fatura do cartão'),
                           ('Santander', 'extrato da conta em CSV: traz o saldo inicial de cada mês'),
                         ])
                           Padding(

@@ -141,6 +141,52 @@ Encargos cobrados nesta fatura
 Juros do rotativo 15,49 % 0,00
 ''';
 
+const mercadoPagoText = '''FULANA DE TAL
+Emitida em: 06/11/2026
+Olá, Fulana
+Essa é sua fatura de novembro
+Total a pagar
+R\$ 199,90
+Vence em
+10/11/2026
+Limite total
+R\$ 1.000,00
+Resumo da fatura
+Consumos de 06/10 a 05/11 R\$ 182,90
+Total R\$ 199,90
+Pague sua fatura pelo app Mercado Pago
+FULANA DE TAL
+Vencimento: 10/11/2026
+Detalhes de consumo
+Movimentações na fatura
+Data Movimentações Valor em R\$
+23/10 Pagamento da fatura de outubro/2026 R\$ 300,00
+06/11 Juros do rotativo R\$ 10,00
+06/11 Multa por atraso R\$ 5,00
+06/11 IOF do rotativo R\$ 1,50
+06/11 Juros de mora R\$ 0,50
+Cartão Visa [************1111]
+Data Movimentações Valor em R\$
+23/10 ACADEMIA EXEMPLO R\$ 50,00
+26/10 ASSINATURA STREAMING R\$ 12,90
+01/08 LOJA ONLINE Parcela 4 de 4 R\$ 20,00
+Total R\$ 82,90
+Cartão Visa [************2222]
+Data Movimentações Valor em R\$
+30/10 FARMACIA CENTRAL R\$ 100,00
+Total R\$ 100,00
+FULANA DE TAL
+Vencimento: 10/11/2026
+Parcele a fatura do seu Cartão de Crédito Mercado Pago
+1 + [4]x R\$ 60,00
+Seu cartão de crédito
+Datas importantes
+Melhor dia de compra 06/11/2026
+Fechamento da fatura 05/11/2026
+Próximo fechamento 05/12/2026
+Compras parceladas R\$ 0,00
+''';
+
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
@@ -294,6 +340,66 @@ void main() {
       expect(current, closeTo(st.total!, 0.001));
       final selected = st.items.where((i) => i.selectedByDefault).fold(0.0, (s, i) => s + i.amount);
       expect(selected, closeTo(1470, 0.001)); // sem o estorno, que vem desmarcado
+    });
+  });
+
+  group('Mercado Pago PDF (texto)', () {
+    final st = MercadoPagoStatementParser.parse(mercadoPagoText);
+
+    test('detecta o formato sem confundir com Inter e Itaú', () {
+      expect(MercadoPagoStatementParser.looksLike(mercadoPagoText), isTrue);
+      expect(InterStatementParser.looksLike(mercadoPagoText), isFalse);
+      expect(ItauStatementParser.looksLike(mercadoPagoText), isFalse);
+      expect(MercadoPagoStatementParser.looksLike(itauText), isFalse);
+      expect(st.bank, 'Mercado Pago');
+      expect(st.dueDate, DateTime(2026, 11, 10));
+      expect(st.closingDate, DateTime(2026, 11, 5));
+      expect(st.total, 199.9);
+    });
+
+    test('lê pagamento, encargos e as compras de cada cartão', () {
+      expect(st.items.map((i) => (i.description, i.amount, i.kind)).toList(), [
+        ('Pagamento da fatura de outubro/2026', -300.0, ItemKind.payment),
+        ('Juros do rotativo', 10.0, ItemKind.fee),
+        ('Multa por atraso', 5.0, ItemKind.fee),
+        ('IOF do rotativo', 1.5, ItemKind.fee),
+        ('Juros de mora', 0.5, ItemKind.fee),
+        ('ACADEMIA EXEMPLO', 50.0, ItemKind.purchase),
+        ('ASSINATURA STREAMING', 12.9, ItemKind.purchase),
+        ('LOJA ONLINE Parcela 4 de 4', 20.0, ItemKind.purchase),
+        ('FARMACIA CENTRAL', 100.0, ItemKind.purchase),
+      ]);
+      final byDesc = {for (final i in st.items) i.description: i};
+      expect(byDesc['Juros do rotativo']!.cardSuffix, isNull);
+      expect(byDesc['ACADEMIA EXEMPLO']!.cardSuffix, '1111');
+      expect(byDesc['FARMACIA CENTRAL']!.cardSuffix, '2222');
+      final loja = byDesc['LOJA ONLINE Parcela 4 de 4']!;
+      expect((loja.baseDescription, loja.installment, loja.installments), ('LOJA ONLINE', 4, 4));
+      expect(loja.date, DateTime(2026, 8, 1));
+      expect(byDesc['ACADEMIA EXEMPLO']!.date, DateTime(2026, 10, 23));
+    });
+
+    test('soma dos selecionados bate com o total da fatura', () {
+      final c = analyzeStatement(statement: st, invoiceMonth: st.dueMonth!, cardId: 'mp', existing: []);
+      expect(c.where((x) => x.selected).fold(0.0, (a, x) => a + x.item.amount), closeTo(199.9, 0.001));
+    });
+
+    test('estorno e virada de ano', () {
+      final jan = MercadoPagoStatementParser.parse('''Emitida em: 06/01/2027
+Vencimento: 10/01/2027
+Movimentações na fatura
+06/01 Estorno de tarifa R\$ 9,90
+Cartão Visa [************1111]
+28/12 LOJA EXEMPLO R\$ 40,00
+29/12 LOJA EXEMPLO - R\$ 15,00
+Fechamento da fatura 05/01/2027
+Mercado Pago
+''');
+      expect(jan.items.map((i) => (i.date, i.amount, i.kind)).toList(), [
+        (DateTime(2027, 1, 6), -9.9, ItemKind.refund),
+        (DateTime(2026, 12, 28), 40.0, ItemKind.purchase),
+        (DateTime(2026, 12, 29), -15.0, ItemKind.refund),
+      ]);
     });
   });
 
