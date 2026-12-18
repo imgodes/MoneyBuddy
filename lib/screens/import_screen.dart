@@ -365,7 +365,8 @@ class _ImportScreenState extends State<ImportScreen> {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final card = s.data.cards.where((c) => c.id == _cardId).firstOrNull;
-    final due = card != null ? dueDateFor(_invoiceMonth, card) : null;
+    // _invoiceMonth já é o mês de VENCIMENTO (não o de saída do caixa, que muda com o dia de pagamento).
+    final due = card != null ? _invoiceMonth.dateWithDay(card.dueDay) : null;
 
     final fileCard = Card(
       child: Padding(

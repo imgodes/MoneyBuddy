@@ -54,13 +54,13 @@ void main() {
     ],
   );
 
-  Future<(AppState, String? Function())> open(WidgetTester tester, Size size, {bool preloaded = true}) async {
+  Future<(AppState, String? Function())> open(WidgetTester tester, Size size, {bool preloaded = true, CreditCard? card}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     SharedPreferences.setMockInitialValues({});
     final s = AppState();
     await s.load();
-    s.upsertCard(CreditCard(id: 'bt', name: 'Banco Teste', closingDay: 3, dueDay: 10, color: 0xFF5C6BC0));
+    s.upsertCard(card ?? CreditCard(id: 'bt', name: 'Banco Teste', closingDay: 3, dueDay: 10, color: 0xFF5C6BC0));
     String? result;
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
@@ -124,6 +124,21 @@ void main() {
     expect(s.data.expenses.every((e) => e.isUncategorized), isTrue);
     expect(result(), contains('3 lançamento(s) importado(s)'));
     await tester.pump(const Duration(seconds: 1)); // o app salva 300 ms depois de cada mudança
+  });
+
+  testWidgets('cartão pago no mês anterior: a revisão mostra o vencimento do documento', (tester) async {
+    addTearDown(tester.view.reset);
+    // Fecha 25/11, vence 10/12 e é paga em 28/11: sai do caixa em novembro, mas vence em dezembro.
+    final card = CreditCard(id: 'bt', name: 'Banco Teste', closingDay: 25, dueDay: 10, payDay: 28, color: 0xFF5C6BC0);
+    final (s, _) = await open(tester, const Size(1300, 1100), card: card);
+    expect(find.text('10 de dezembro de 2026'), findsOneWidget);
+    expect(find.text('10 de janeiro de 2027'), findsNothing);
+
+    await tester.tap(find.text('Importar 2 lançamentos'));
+    await tester.pumpAndSettle();
+    final mercado = s.data.expenses.firstWhere((e) => e.description == 'MERCADO EXEMPLO');
+    expect(mercado.chargeStart?.key, '2026-12');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('cabe em janelas menores e a tela inicial mostra as etapas', (tester) async {
