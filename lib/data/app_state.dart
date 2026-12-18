@@ -299,6 +299,47 @@ class AppState extends ChangeNotifier {
     if (changed) _changed();
   }
 
+  /// Aplica a importação de um extrato de conta de uma vez só:
+  /// - [expenses] e [incomes]: lançamentos novos;
+  /// - [paid]: contas, faturas, parcelas e receitas do app que o extrato confirmou. Se o valor do
+  ///   extrato for outro, ele passa a valer naquele mês (conta fixa, parcela de dívida ou receita);
+  /// - [stamps]: gastos lançados à mão que recebem a chave do extrato (reimportar não duplica);
+  /// - [openings]: saldos iniciais que o usuário escolheu usar.
+  void applyBankImport({
+    List<Expense> expenses = const [],
+    List<Income> incomes = const [],
+    List<({Object source, YearMonth month, double amount})> paid = const [],
+    Map<String, String> stamps = const {},
+    Map<YearMonth, double> openings = const {},
+  }) {
+    data.expenses.addAll(expenses);
+    data.incomes.addAll(incomes);
+    for (final p in paid) {
+      final k = p.month.key, v = _round2(p.amount);
+      switch (p.source) {
+        case Expense e:
+          final current = e.overrides[k] ?? e.amount;
+          if ((current - v).abs() >= 0.005) e.overrides[k] = v;
+          e.paidMonths.add(k);
+        case Debt d:
+          if ((d.actualFor(p.month) - v).abs() >= 0.005) d.paidAmounts[k] = v;
+          d.paidMonths.add(k);
+        case Income i:
+          if ((i.amountFor(p.month) - v).abs() >= 0.005) i.overrides[k] = v;
+          i.receivedMonths.add(k);
+        case CreditCard c:
+          c.paidMonths.add(k);
+      }
+    }
+    for (final MapEntry(key: id, value: key) in stamps.entries) {
+      data.expenses.where((x) => x.id == id).firstOrNull?.importKey = key;
+    }
+    for (final MapEntry(key: ym, value: v) in openings.entries) {
+      data.openingBalances[ym.key] = _round2(v);
+    }
+    _changed();
+  }
+
   /// Define a categoria (e o grupo fixo/variável correspondente) de vários gastos.
   void categorize(List<Expense> list, Category c) {
     for (final e in list) {

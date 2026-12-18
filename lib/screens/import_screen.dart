@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
+import '../import/bank_statement.dart';
 import '../import/file_reader.dart';
 import '../import/importer.dart';
 import '../import/statement_parser.dart';
@@ -13,8 +14,10 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'bank_import_view.dart';
 
-/// Importação de faturas (Nubank CSV / Inter e Itaú PDF / Itaú planilha). Tudo entra como "Sem categoria".
+/// Importação de faturas (Nubank CSV / Inter e Itaú PDF / Itaú planilha) e de extratos de conta
+/// (Santander CSV, revisados em [BankImportView]). Tudo entra como "Sem categoria".
 ///
 /// O que já está no app é mesclado: lançamentos iguais não duplicam, os lançados à mão (ou vindos de
 /// outro arquivo da mesma fatura) são reconhecidos, e o que foi importado antes mas sumiu do arquivo
@@ -31,7 +34,11 @@ class ImportScreen extends StatefulWidget {
   @visibleForTesting
   final (String, ParsedStatement)? preloaded;
 
-  const ImportScreen({super.key, this.preloaded});
+  /// Extrato de conta já lido, para abrir direto na revisão. Usado em testes.
+  @visibleForTesting
+  final (String, BankStatement)? preloadedBank;
+
+  const ImportScreen({super.key, this.preloaded, this.preloadedBank});
 
   @override
   State<ImportScreen> createState() => _ImportScreenState();
@@ -45,6 +52,9 @@ class _ImportScreenState extends State<ImportScreen> {
   String? _cardId;
   late YearMonth _invoiceMonth;
   List<ImportCandidate> _candidates = [];
+
+  /// Extrato de conta escolhido (nome do arquivo, extrato).
+  (String, BankStatement)? _bank;
 
   /// Importados antes para esta fatura, mas que não estão no arquivo.
   List<Expense> _missing = [];
@@ -60,9 +70,11 @@ class _ImportScreenState extends State<ImportScreen> {
     super.initState();
     final pre = widget.preloaded;
     if (pre != null) WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _load(pre.$1, pre.$2)));
+    _bank = widget.preloadedBank;
   }
 
   void _load(String fileName, ParsedStatement st) {
+    _bank = null;
     final card = _matchCard(st.bank);
     _fileName = fileName;
     _statement = st;
@@ -73,7 +85,7 @@ class _ImportScreenState extends State<ImportScreen> {
 
   Future<void> _pick() async {
     const group = XTypeGroup(
-      label: 'Faturas',
+      label: 'Faturas e extratos',
       extensions: ['csv', 'pdf', 'xlsx'],
       uniformTypeIdentifiers: ['public.comma-separated-values-text', 'com.adobe.pdf', 'org.openxmlformats.spreadsheetml.sheet'],
     );
@@ -85,10 +97,22 @@ class _ImportScreenState extends State<ImportScreen> {
     });
     try {
       final bytes = await file.readAsBytes();
+      final bank = readBankStatement(file.name, bytes);
+      if (bank != null) {
+        setState(() {
+          _statement = null;
+          _bank = (file.name, bank);
+        });
+        return;
+      }
       final st = await readStatement(file.name, bytes);
       setState(() => _load(file.name, st));
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() {
+        _error = '$e';
+        _bank = null;
+        _statement = null;
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -193,57 +217,12 @@ class _ImportScreenState extends State<ImportScreen> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    final bank = _bank;
+    if (bank != null) return BankImportView(fileName: bank.$1, statement: bank.$2, onOtherFile: _pick);
     return Scaffold(
       appBar: AppBar(title: const Text('Importar fatura')),
       body: _statement == null ? _pickView() : _reviewView(wide),
       bottomNavigationBar: _statement == null || wide ? null : SafeArea(child: _actions(compact: true)),
-    );
-  }
-
-  /// Etapas: escolher arquivo, revisar e categorizar (feito depois em Lançamentos).
-  Widget _steps(int current) {
-    final t = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    Widget step(int n, String label) {
-      final done = n < current, now = n == current;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (done)
-            const Icon(Icons.check_circle, size: 22, color: incomeColor)
-          else
-            Container(
-              width: 22,
-              height: 22,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: now ? scheme.primary : null,
-                border: now ? null : Border.all(color: scheme.outline),
-              ),
-              child: Text('$n', style: t.labelSmall?.copyWith(color: now ? scheme.onPrimary : scheme.onSurfaceVariant)),
-            ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: t.bodyMedium?.copyWith(
-              fontWeight: now ? FontWeight.w600 : FontWeight.w500,
-              color: done ? incomeColor : (now ? scheme.onSurface : scheme.onSurfaceVariant),
-            ),
-          ),
-        ],
-      );
-    }
-
-    Widget line() => Container(width: 32, height: 1, color: scheme.outlineVariant);
-    return Semantics(
-      label: 'Etapa $current de 3',
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [step(1, 'Escolher arquivo'), line(), step(2, 'Revisar lançamentos'), line(), step(3, 'Categorizar')],
-      ),
     );
   }
 
@@ -259,7 +238,7 @@ class _ImportScreenState extends State<ImportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _steps(1),
+                importSteps(context, 1),
                 const SizedBox(height: 20),
                 Card(
                   child: Padding(
@@ -268,7 +247,7 @@ class _ImportScreenState extends State<ImportScreen> {
                       children: [
                         Icon(Icons.receipt_long_outlined, size: 56, color: scheme.primary),
                         const SizedBox(height: 12),
-                        Text('Importe a fatura do seu cartão', style: t.headlineSmall, textAlign: TextAlign.center),
+                        Text('Importe a fatura do cartão ou o extrato da conta', style: t.headlineSmall, textAlign: TextAlign.center),
                         const SizedBox(height: 8),
                         Text(
                           'Você confere tudo antes de importar. Nada entra no app sem a sua confirmação.',
@@ -309,6 +288,7 @@ class _ImportScreenState extends State<ImportScreen> {
                           ('Nubank', 'arquivo CSV exportado pelo app'),
                           ('Inter', 'PDF da fatura'),
                           ('Itaú', 'PDF da fatura ou planilha .xlsx de lançamentos (também da fatura aberta)'),
+                          ('Santander', 'extrato da conta em CSV: traz o saldo inicial de cada mês'),
                         ])
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -558,7 +538,7 @@ class _ImportScreenState extends State<ImportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _steps(2),
+                importSteps(context, 2),
                 const SizedBox(height: 16),
                 fileCard,
                 const SizedBox(height: 12),
@@ -599,7 +579,7 @@ class _ImportScreenState extends State<ImportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _GroupHeader(
+              ImportGroupHeader(
                 icon: Icons.help_outline,
                 color: debtColor,
                 title: _missing.length == 1 ? 'Sumiu desta fatura' : 'Sumiram desta fatura (${_missing.length})',
@@ -782,13 +762,60 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 }
 
-class _GroupHeader extends StatelessWidget {
+/// Etapas: escolher arquivo, revisar e categorizar (feito depois em Lançamentos).
+Widget importSteps(BuildContext context, int current) {
+  final t = Theme.of(context).textTheme;
+  final scheme = Theme.of(context).colorScheme;
+  Widget step(int n, String label) {
+    final done = n < current, now = n == current;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (done)
+          const Icon(Icons.check_circle, size: 22, color: incomeColor)
+        else
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: now ? scheme.primary : null,
+              border: now ? null : Border.all(color: scheme.outline),
+            ),
+            child: Text('$n', style: t.labelSmall?.copyWith(color: now ? scheme.onPrimary : scheme.onSurfaceVariant)),
+          ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: t.bodyMedium?.copyWith(
+            fontWeight: now ? FontWeight.w600 : FontWeight.w500,
+            color: done ? incomeColor : (now ? scheme.onSurface : scheme.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget line() => Container(width: 32, height: 1, color: scheme.outlineVariant);
+  return Semantics(
+    label: 'Etapa $current de 3',
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [step(1, 'Escolher arquivo'), line(), step(2, 'Revisar lançamentos'), line(), step(3, 'Categorizar')],
+    ),
+  );
+}
+
+class ImportGroupHeader extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String title;
   final String hint;
   final Widget? trailing;
-  const _GroupHeader({required this.icon, required this.color, required this.title, required this.hint, this.trailing});
+  const ImportGroupHeader({super.key, required this.icon, required this.color, required this.title, required this.hint, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -852,7 +879,7 @@ class _CandidateGroup extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _GroupHeader(
+              ImportGroupHeader(
                 icon: icon,
                 color: color,
                 title: title,

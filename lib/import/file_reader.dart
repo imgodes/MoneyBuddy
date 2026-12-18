@@ -3,8 +3,18 @@ import 'dart:typed_data';
 
 import 'package:pdfrx/pdfrx.dart';
 
+import 'bank_statement.dart';
 import 'statement_parser.dart';
 import 'xlsx_reader.dart';
+
+/// Extrato de conta (CSV do Santander), ou null se o arquivo não for um extrato conhecido.
+BankStatement? readBankStatement(String fileName, Uint8List bytes) {
+  final lower = fileName.toLowerCase();
+  if (lower.endsWith('.pdf') || lower.endsWith('.xlsx') || looksLikeZip(bytes)) return null;
+  final text = utf8.decode(bytes, allowMalformed: true);
+  if (SantanderCsvParser.looksLike(text)) return SantanderCsvParser.parse(text);
+  return null;
+}
 
 /// Lê um arquivo de fatura (CSV, PDF ou planilha .xlsx) e detecta o banco.
 Future<ParsedStatement> readStatement(String fileName, Uint8List bytes) async {
@@ -24,7 +34,9 @@ Future<ParsedStatement> readStatement(String fileName, Uint8List bytes) async {
   if (!isPdf) {
     final text = utf8.decode(bytes, allowMalformed: true);
     if (NubankCsvParser.looksLike(text)) return NubankCsvParser.parse(text);
-    throw StatementFormatException('Formato de CSV não reconhecido. Suportado: Nubank (date,title,amount).');
+    throw StatementFormatException(
+      'Formato de CSV não reconhecido. Suportado: fatura do Nubank (date,title,amount) e extrato do Santander.',
+    );
   }
 
   final text = await extractPdfText(Uint8List.fromList(trimPdfPrefix(bytes)));

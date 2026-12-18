@@ -51,7 +51,7 @@ Receitas, gastos fixos e gastos variáveis do mês, organizados por **categoria*
 - **Gastos variáveis**: à vista ou parcelados, mostrando "parcela 3/10 · faltam 7". Dá para cadastrar um parcelamento que já está em andamento.
 - **Cartões de crédito**: cada cartão tem dia de fechamento e de vencimento. A compra entra no **mês em que a fatura vence**; compras a partir do fechamento vão para a fatura seguinte.
   - **Paga a fatura antes de vencer?** Informe o *dia em que você paga* no cartão. Ex.: vence dia 2 e você paga dia 25, quando recebe: a fatura que vence em 02/12 sai das contas de **novembro**, e não de dezembro.
-- **Sem categoria**: o que veio da importação de faturas aparece destacado no topo, com sugestão e categorização em um clique; os outros sem categoria com a mesma descrição vão junto.
+- **Sem categoria**: o que veio da importação de faturas e extratos aparece destacado no topo, com sugestão e categorização em um clique; os outros sem categoria com a mesma descrição vão junto.
 
 ## Importar fatura
 
@@ -66,6 +66,17 @@ Botão **Importar fatura** no menu. Três etapas: escolher o arquivo, revisar e 
 - Parcelados entram com as parcelas restantes nos meses seguintes. Reimportar a mesma fatura (ou importar a seguinte) não duplica lançamentos.
 - **Mescla com o que já existe**: um lançamento com o mesmo cartão, valor e data (até 3 dias de diferença) que já está no app, lançado à mão ou vindo de outro arquivo da mesma fatura, aparece em *Já estava no app*. Ele não vira outro gasto; o que você já tinha só recebe os dados da fatura e mantém a categoria. Se for mesmo outra compra, é só marcar.
 - O que foi importado antes para a mesma fatura e **não aparece mais no arquivo** (compra cancelada, IOF que a planilha mostra por compra e o PDF soma) aparece em **Sumiu desta fatura**, com **Manter** ou **Excluir lançamento** para cada um. Sem decisão, fica no app.
+
+### Extrato da conta (Santander)
+
+No mesmo botão **Importar fatura**, escolha o extrato da conta corrente em CSV exportado pelo Santander. O app reconhece o arquivo e abre a revisão do extrato.
+
+- **Importar a partir de**: começa no primeiro mês com saldo inicial informado (ou no mês aberto). O que é de antes fica de fora.
+- **Saldo pelo extrato**: o CSV traz o saldo depois de cada lançamento. Daí sai o **saldo inicial** de cada mês que o extrato cobre desde o dia 1, com o botão **Usar este valor** (nada muda sem você escolher). Mostra também o saldo no fim do extrato. Se os saldos do arquivo não fecham de um lançamento para o outro, o app avisa e não sugere.
+- **Confirme: parece algo do app**: saída ou entrada com o mesmo valor, ou quase (até R$ 5 ou 15%), de uma conta fixa, fatura, parcela de dívida ou receita do mês. **É essa conta** marca como paga (ou recebida), e o valor do extrato passa a valer naquele mês; **É outro gasto** vira lançamento novo. Sem resposta, não entra. Receita com o valor exato já vem como **É essa receita**.
+- **Saídas novas** viram gasto variável em **Sem categoria**, no dia em que saíram da conta. **Entradas novas** viram receita avulsa, já recebida.
+- **Já estava no app**: gasto lançado à mão (mesmo valor, até 3 dias), conta já marcada como paga ou o que foi importado antes. Reimportar o extrato não duplica.
+- **Ficam de fora** (desmarcados): transferência para poupança ou aplicação, resgates, rendimentos, Pix devolvido (junto com o Pix enviado de mesmo valor) e pagamento de fatura, que é importada à parte.
 
 ## Dívidas
 
