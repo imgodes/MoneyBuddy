@@ -327,6 +327,7 @@ class FinanceCalculator {
     final rows = <ProjectionRow>[];
     var cash = openingBalance(from) ?? 0;
     final invValues = {for (final i in data.investments) i.id: performanceOf(i, from.add(-1)).currentValue};
+    var contributed = portfolioInvested(from.add(-1));
 
     for (var k = 0; k < months; k++) {
       final ym = from.add(k);
@@ -344,7 +345,9 @@ class FinanceCalculator {
           continue;
         }
         final c = math.max(inv.plannedFor(ym), inv.contributions[ym.key] ?? 0);
-        final v = invValues[inv.id]! * (1 + monthlyRate(inv.expectedAnnualRate)) + c - (inv.withdrawals[ym.key] ?? 0);
+        final withdrawn = inv.withdrawals[ym.key] ?? 0;
+        final v = invValues[inv.id]! * (1 + monthlyRate(inv.expectedAnnualRate)) + c - withdrawn;
+        contributed += c - withdrawn;
         invValues[inv.id] = v;
         invTotal += v;
       }
@@ -352,6 +355,7 @@ class FinanceCalculator {
       rows.add(ProjectionRow(
         month: ym,
         income: s.inflow,
+        withdrawn: s.investWithdrawn,
         fixed: s.fixed.expected,
         variable: s.variable.expected,
         debts: s.debtPlanned,
@@ -359,6 +363,7 @@ class FinanceCalculator {
         net: net,
         cash: cash,
         invested: invTotal,
+        contributed: contributed,
       ));
     }
     return rows;
@@ -387,11 +392,19 @@ class FinanceCalculator {
 
 class ProjectionRow {
   final YearMonth month;
-  final double income, fixed, variable, debts, investments, net, cash, invested;
+  /// [income] é tudo o que entra na conta: as receitas mais os resgates de investimentos ([withdrawn]).
+  final double income, withdrawn, fixed, variable, debts, investments, net, cash;
+
+  /// Saldo dos investimentos no fim do mês, já com o rendimento esperado (bruto: sem imposto nem inflação).
+  final double invested;
+
+  /// Quanto desse saldo saiu do bolso: valor inicial + aportes − resgates.
+  final double contributed;
 
   ProjectionRow({
     required this.month,
     required this.income,
+    required this.withdrawn,
     required this.fixed,
     required this.variable,
     required this.debts,
@@ -399,9 +412,15 @@ class ProjectionRow {
     required this.net,
     required this.cash,
     required this.invested,
+    required this.contributed,
   });
 
-  double get outflow => fixed + variable + debts + investments;
+  /// Só as receitas do mês, sem os resgates.
+  double get revenue => income - withdrawn;
+
+  /// Gastos do mês: tudo o que sai, menos os aportes.
+  double get spending => fixed + variable + debts;
+  double get outflow => spending + investments;
   double get netWorth => cash + invested;
 }
 

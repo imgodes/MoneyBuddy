@@ -16,7 +16,7 @@ abstract final class TourKeys {
   static final debtsOverview = GlobalKey(debugLabel: 'tour-debts-overview');
   static final investWealth = GlobalKey(debugLabel: 'tour-invest-wealth');
   static final investDeposits = GlobalKey(debugLabel: 'tour-invest-deposits');
-  static final futureProjection = GlobalKey(debugLabel: 'tour-future-projection');
+  static final futureMonthly = GlobalKey(debugLabel: 'tour-future-monthly');
   static final futureWhatIf = GlobalKey(debugLabel: 'tour-future-whatif');
   static final plansOpen = GlobalKey(debugLabel: 'tour-plans-open');
 }
@@ -120,16 +120,16 @@ final tours = <(String, List<TourStep>)>[
     'futuro',
     [
       TourStep(
-        TourKeys.futureProjection,
-        'Se tudo seguir como está',
-        'Quanto você terá em 1, 2, 5 ou 10 anos, partindo do saldo inicial deste mês, '
-            'com as receitas, contas, parcelas e aportes que já estão no app.',
-      ),
-      TourStep(
         TourKeys.futureWhatIf,
         'E se...?',
-        'Experimente mudar o salário, uma parcela nova ou um gasto a menos e veja o efeito mês a mês. '
+        'Experimente mudar o salário, uma parcela nova ou um gasto a menos e veja o efeito nos investimentos e mês a mês. '
             'Nada disso altera os seus dados.',
+      ),
+      TourStep(
+        TourKeys.futureMonthly,
+        'Mês a mês',
+        'A receita, os gastos, os investimentos e o que sobra em cada mês. '
+            'Aumente o período para ver em que época sobra ou falta dinheiro.',
       ),
     ],
   ),

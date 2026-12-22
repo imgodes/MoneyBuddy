@@ -173,6 +173,37 @@ void main() {
     expect(calc.endingEvents(YearMonth(2026, 12), 3).single.month, YearMonth(2027, 1));
   });
 
+  test('projeção separa o total aportado do rendimento e os gastos dos aportes', () {
+    final jan = YearMonth(2027, 1);
+    final data = AppData(
+      incomes: [Income(id: 's', description: 'Salário', amount: 3000, startMonth: jan)],
+      debts: [Debt(id: 'd', name: 'Empréstimo', monthlyPayment: 500, totalInstallments: 2, firstMonth: jan)],
+      investments: [
+        Investment(
+          id: 'i',
+          name: 'Reserva',
+          type: 'CDB',
+          expectedAnnualRate: 0.12,
+          plannedMonthlyContribution: 200,
+          initialAmount: 1000,
+          startMonth: YearMonth(2026, 12),
+          withdrawals: {'2027-03': 300},
+        ),
+      ],
+    );
+    final rows = FinanceCalculator(data, today: jan).projection(jan, 3);
+    expect(rows.map((r) => r.contributed).toList(), [1200, 1400, 1300]);
+    expect(rows.map((r) => r.spending).toList(), [500, 500, 0]);
+    // O resgate entra na conta (e na sobra), mas não é receita.
+    expect(rows.map((r) => r.revenue).toList(), [3000, 3000, 3000]);
+    expect(rows.map((r) => r.income).toList(), [3000, 3000, 3300]);
+    expect(rows.map((r) => r.net).toList(), [2300, 2300, 3100]);
+    expect(rows.map((r) => r.outflow).toList(), [700, 700, 200]);
+    // Um mês de rendimento sobre os R\$ 1.000 iniciais.
+    expect(rows.first.invested - rows.first.contributed, closeTo(1000 * monthlyRate(0.12), 1e-9));
+    expect(rows.last.invested, greaterThan(rows.last.contributed));
+  });
+
   test('saldo da conta no início do mês: informado e carregado para os meses seguintes', () {
     final data = AppData(
       incomes: [Income(id: 's', description: 'Salário', amount: 5000, startMonth: YearMonth(2026, 12))],

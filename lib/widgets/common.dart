@@ -200,6 +200,28 @@ class TileGrid extends StatelessWidget {
   }
 }
 
+/// Itens lado a lado em colunas iguais: três na janela larga, uma na estreita.
+/// Diferente do [TileGrid], poucos itens não esticam para ocupar a linha toda.
+class EvenColumns extends StatelessWidget {
+  final List<Widget> children;
+  const EvenColumns({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      const gap = 24.0;
+      final cols = (c.maxWidth / 320).floor().clamp(1, 3);
+      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(
+        spacing: gap,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [for (final x in children) SizedBox(width: w, child: x)],
+      );
+    },
+  );
+}
+
 /// Barra "orçado x real": Mês R$X (Restam R$Y) — Meta R$Z.
 class BudgetBar extends StatelessWidget {
   final double actual;

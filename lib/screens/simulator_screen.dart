@@ -126,11 +126,11 @@ class _CompoundTabState extends State<_CompoundTab> {
         title: 'Evolução',
         child: SizedBox(
           height: 300,
-          child: _GrowthChart(
+          child: GrowthChart(
             xLabel: (x) => '${x.round()}a',
             series: [
-              _Series('Patrimônio', investColor, [for (var y = 0; y <= _years.round(); y++) FlSpot(y.toDouble(), series[y * 12])]),
-              _Series('Aportado', Colors.grey, [for (var y = 0; y <= _years.round(); y++) FlSpot(y.toDouble(), initial + monthly * y * 12)]),
+              GrowthSeries('Patrimônio', investColor, [for (var y = 0; y <= _years.round(); y++) FlSpot(y.toDouble(), series[y * 12])]),
+              GrowthSeries('Aportado', Colors.grey, [for (var y = 0; y <= _years.round(); y++) FlSpot(y.toDouble(), initial + monthly * y * 12)]),
             ],
           ),
         ),
@@ -240,11 +240,11 @@ class _IndependenceTabState extends State<_IndependenceTab> {
         title: 'Projeção por idade',
         child: SizedBox(
           height: 320,
-          child: _GrowthChart(
+          child: GrowthChart(
             xLabel: (x) => '${x.round()}',
             series: [
-              _Series('Patrimônio projetado', investColor, path(_monthly)),
-              _Series('Aposentadoria ideal', debtColor, path(required)),
+              GrowthSeries('Patrimônio projetado', investColor, path(_monthly)),
+              GrowthSeries('Aposentadoria ideal', debtColor, path(required)),
             ],
           ),
         ),
@@ -296,30 +296,86 @@ class _ResponsiveSplit extends StatelessWidget {
   }
 }
 
-class _Series {
+class GrowthSeries {
   final String name;
   final Color color;
   final List<FlSpot> spots;
-  _Series(this.name, this.color, this.spots);
+
+  /// Tracejado da linha (traço, espaço), para distinguir as linhas sem depender só da cor.
+  final List<int>? dash;
+
+  /// Valor mostrado ao lado do nome na legenda.
+  final String? legendValue;
+
+  /// Complemento do balão em cada ponto, ex.: "+R$ 300,00 no cenário" (null = nada a dizer).
+  final String? Function(int index)? note;
+
+  /// Espessura da linha.
+  final double width;
+  const GrowthSeries(this.name, this.color, this.spots, {this.dash, this.legendValue, this.note, this.width = 2.5});
 }
 
-class _GrowthChart extends StatelessWidget {
-  final List<_Series> series;
+/// Gráfico de linhas dos simuladores e do Futuro.
+class GrowthChart extends StatelessWidget {
+  final List<GrowthSeries> series;
   final String Function(double) xLabel;
-  const _GrowthChart({required this.series, required this.xLabel});
+
+  /// Primeira linha do balão, ex.: o mês do ponto.
+  final String Function(int index)? tooltipTitle;
+
+  /// Pinta de leve a área embaixo das linhas.
+  final bool fill;
+
+  /// Distância entre os rótulos do eixo de baixo (sem ela, o gráfico escolhe).
+  final double? xInterval;
+  const GrowthChart({super.key, required this.series, required this.xLabel, this.tooltipTitle, this.fill = true, this.xInterval});
+
+  LineTooltipItem _tooltip(LineBarSpot p, {required bool first, required ColorScheme scheme}) {
+    final s = series[p.barIndex];
+    final color = scheme.onInverseSurface;
+    // Linha na cor do texto: no balão (fundo invertido), usa a cor do texto dele para não sumir.
+    final mark = s.color == scheme.onSurface ? color : s.color;
+    final title = first ? tooltipTitle?.call(p.spotIndex) : null;
+    final note = s.note?.call(p.spotIndex);
+    return LineTooltipItem(
+      title == null ? '' : '$title\n',
+      TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
+      textAlign: TextAlign.left,
+      children: [
+        TextSpan(text: '— ', style: TextStyle(color: mark)),
+        TextSpan(text: '${s.name}: ', style: const TextStyle(fontWeight: FontWeight.w400)),
+        TextSpan(text: brl(p.y)),
+        if (note != null) TextSpan(text: ' ($note)', style: const TextStyle(fontWeight: FontWeight.w400)),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final maxY = series.expand((s) => s.spots).fold(0.0, (m, p) => math.max(m, p.y));
     final minY = series.expand((s) => s.spots).fold(0.0, (m, p) => math.min(m, p.y));
-    final grid = Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4);
+    final scheme = Theme.of(context).colorScheme;
+    final grid = scheme.outlineVariant.withValues(alpha: 0.4);
     return Column(children: [
-      Wrap(spacing: 16, children: [
+      Wrap(alignment: WrapAlignment.center, spacing: 16, runSpacing: 4, children: [
         for (final s in series)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 12, height: 3, color: s.color),
+            if (s.dash == null)
+              Container(width: 12, height: 3, color: s.color)
+            else
+              // Pontilhado (traço curto) ou tracejado, como na linha.
+              for (var i = 0; i < (s.dash!.first < 4 ? 4 : 2); i++)
+                Container(width: s.dash!.first < 4 ? 2 : 7, height: 3, margin: const EdgeInsets.only(right: 3), color: s.color),
             const SizedBox(width: 6),
-            Text(s.name, style: Theme.of(context).textTheme.bodySmall),
+            Flexible(
+              child: Text.rich(
+                TextSpan(text: s.name, children: [
+                  if (s.legendValue != null)
+                    TextSpan(text: '  ${s.legendValue}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ]),
       ]),
       const SizedBox(height: 12),
@@ -343,6 +399,7 @@ class _GrowthChart extends StatelessWidget {
               sideTitles: SideTitles(
                 showTitles: true,
                 reservedSize: 24,
+                interval: xInterval,
                 // Só nos valores inteiros, para não repetir o rótulo (ex.: "1a" em 0,5 e 1,0).
                 getTitlesWidget: (v, m) => (v - v.roundToDouble()).abs() > 1e-6
                     ? const SizedBox()
@@ -351,10 +408,23 @@ class _GrowthChart extends StatelessWidget {
             ),
           ),
           lineTouchData: LineTouchData(
+            getTouchedSpotIndicator: (bar, indexes) => [
+              for (final _ in indexes)
+                TouchedSpotIndicatorData(
+                  FlLine(color: scheme.outline, strokeWidth: 1),
+                  FlDotData(
+                    getDotPainter: (_, _, _, _) =>
+                        FlDotCirclePainter(radius: 4, color: bar.color ?? scheme.primary, strokeWidth: 2, strokeColor: scheme.surfaceContainerLowest),
+                  ),
+                ),
+            ],
             touchTooltipData: LineTouchTooltipData(
+              fitInsideHorizontally: true,
+              fitInsideVertically: true,
+              maxContentWidth: 340,
+              getTooltipColor: (_) => scheme.inverseSurface,
               getTooltipItems: (spots) => [
-                for (final s in spots)
-                  LineTooltipItem('${series[s.barIndex].name}\n${brl(s.y)}', TextStyle(color: series[s.barIndex].color, fontSize: 12)),
+                for (var i = 0; i < spots.length; i++) _tooltip(spots[i], first: i == 0, scheme: scheme),
               ],
             ),
           ),
@@ -363,24 +433,14 @@ class _GrowthChart extends StatelessWidget {
               LineChartBarData(
                 spots: s.spots,
                 color: s.color,
-                barWidth: 2.5,
+                barWidth: s.width,
+                dashArray: s.dash,
                 dotData: const FlDotData(show: false),
-                belowBarData: BarAreaData(show: true, color: s.color.withValues(alpha: 0.08)),
+                belowBarData: BarAreaData(show: fill, color: s.color.withValues(alpha: 0.08)),
               ),
           ],
         )),
       ),
     ]);
   }
-}
-
-/// Reaproveitado pela tela de projeção.
-class GrowthChart extends StatelessWidget {
-  final List<(String, Color, List<FlSpot>)> series;
-  final String Function(double) xLabel;
-  const GrowthChart({super.key, required this.series, required this.xLabel});
-
-  @override
-  Widget build(BuildContext context) =>
-      _GrowthChart(series: [for (final s in series) _Series(s.$1, s.$2, s.$3)], xLabel: xLabel);
 }

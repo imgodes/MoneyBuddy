@@ -3,8 +3,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:money_buddy/data/app_state.dart';
+import 'package:money_buddy/logic/scenario.dart';
 import 'package:money_buddy/models/models.dart';
 import 'package:money_buddy/screens/projection_screen.dart';
+import 'package:money_buddy/screens/simulator_screen.dart';
 import 'package:money_buddy/utils/month.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,18 +82,18 @@ void main() {
     final s = await state();
     await open(tester, s, const Size(1300, 1800));
 
-    expect(find.text('Se tudo seguir como está, em ${monthYear(ym.add(23))} você terá'), findsOneWidget);
+    expect(find.textContaining('Se tudo seguir como está'), findsNothing);
+    expect(find.textContaining('Em ${monthYear(ym.add(23))} você termina com'), findsOneWidget);
     expect(find.text('Quando o orçamento alivia'), findsOneWidget);
     expect(find.text('Dívida quitada: Empréstimo pessoal'), findsOneWidget);
     expect(find.text('Libera R\$\u00a0600,00/mês'), findsOneWidget);
     expect(find.textContaining('o mês fecha no vermelho'), findsOneWidget);
-    expect(find.text('Deixar como está'), findsOneWidget);
+    expect(find.textContaining('Deixar como está', findRichText: true), findsOneWidget);
     expect(find.text('Sai + aportes'), findsOneWidget);
     expect(find.text('Ver os 24 meses'), findsOneWidget);
-    expect(find.textContaining('Saldo inicial de '), findsOneWidget);
 
-    await tap(tester, find.text('5 anos'));
-    expect(find.text('Se tudo seguir como está, em ${monthYear(ym.add(59))} você terá'), findsOneWidget);
+    await tap(tester, find.text('5 anos').first);
+    expect(find.textContaining('Em ${monthYear(ym.add(59))} você termina com'), findsOneWidget);
     expect(find.text('Ver os 60 meses'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
@@ -105,14 +107,88 @@ void main() {
     await tap(tester, find.text('Adicionar'));
     expect(s.scenario, hasLength(1));
     expect(find.text('Aumento de salário'), findsOneWidget);
-    expect(find.text('Deixar como está'), findsNothing);
+    expect(find.textContaining('Deixar como está', findRichText: true), findsNothing);
     expect(find.textContaining('No cenário, '), findsOneWidget);
-    expect(find.textContaining('no cenário'), findsWidgets);
+    expect(find.text('Mudança no cenário'), findsOneWidget);
+    // 10% de R\$ 4.000 a partir do mês que vem: o mês atual não muda.
+    expect(find.text('+R\$\u00a0400,00'), findsNWidgets(11));
+    expect(find.text('—'), findsOneWidget);
     expect(s.data.incomes.single.amount, 4000, reason: 'o cenário não altera os dados');
 
     await tap(tester, find.text('Limpar'));
     expect(s.scenario, isEmpty);
-    expect(find.text('Deixar como está'), findsOneWidget);
+    expect(find.textContaining('Deixar como está', findRichText: true), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  /// As linhas do gráfico que tem a série [has]: nome → valor em cada mês.
+  Map<String, List<double>> lines(WidgetTester tester, String has) => {
+    for (final x in tester
+        .widgetList<GrowthChart>(find.byType(GrowthChart))
+        .singleWhere((c) => c.series.any((x) => x.name == has))
+        .series)
+      x.name: [for (final p in x.spots) p.y],
+  };
+
+  testWidgets('gráfico dos investimentos: aportado e bruto mudam com o simulador', (tester) async {
+    addTearDown(tester.view.reset);
+    final s = await state();
+    await open(tester, s, const Size(1300, 1800));
+
+    final base = lines(tester, 'Total bruto');
+    expect(base.keys, ['Total aportado', 'Total bruto']);
+    expect(base['Total aportado']!.last, 10000 + 24 * 800);
+    expect(base['Total bruto']!.last, greaterThan(base['Total aportado']!.last));
+
+    final extra = ExtraInvestment('x', amount: 100, from: ym, annualRate: 0.10);
+    s.upsertAdjustment(extra);
+    await tester.pumpAndSettle();
+    final sim = lines(tester, 'Total bruto');
+    expect(sim['Total aportado']!.last, closeTo(base['Total aportado']!.last + 2400, 1e-6));
+    expect(sim['Total bruto']!.last, greaterThan(base['Total bruto']!.last + 2400));
+    expect(find.textContaining('no total bruto, comparado à projeção atual'), findsOneWidget);
+
+    // Desligado, volta ao que era.
+    s.toggleAdjustment(extra, false);
+    await tester.pumpAndSettle();
+    expect(lines(tester, 'Total bruto'), base);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('gráfico mês a mês: valores de cada mês, sem acumular, já com o cenário', (tester) async {
+    addTearDown(tester.view.reset);
+    final s = await state();
+    await open(tester, s, const Size(1300, 1800));
+
+    // Salário 4.000, aluguel 3.000, aporte 800 e o empréstimo de 600 até o 4º mês.
+    final base = lines(tester, 'Receita');
+    expect(base.keys, ['Receita', 'Gastos', 'Investimentos', 'Sobras']);
+    expect(base['Receita'], List.filled(24, 4000));
+    expect(base['Gastos'], [...List.filled(4, 3600), ...List.filled(20, 3000)]);
+    expect(base['Investimentos'], List.filled(24, 800));
+    expect(base['Sobras'], [...List.filled(4, -400), ...List.filled(20, 200)]);
+    expect(
+      find.text(
+        'Mês com mais folga: ${monthYear(ym.add(4))}, sobram R\$\u00a0200,00. '
+        'Mais apertado: ${monthYear(ym)}, faltam R\$\u00a0400,00.',
+      ),
+      findsOneWidget,
+    );
+
+    // Parcela nova em dois meses e aporte extra a partir do 6º.
+    s.upsertAdjustment(NewInstallment('n', description: 'Celular', amount: 250, count: 2, from: ym.add(1)));
+    s.upsertAdjustment(ExtraInvestment('x', amount: 100, from: ym.add(5)));
+    await tester.pumpAndSettle();
+    final sim = lines(tester, 'Receita');
+    expect(sim['Gastos']!.take(5), [3600, 3850, 3850, 3600, 3000]);
+    expect(sim['Investimentos']!.sublist(4, 7), [800, 900, 900]);
+    expect(sim['Sobras']!.take(6), [-400, -650, -650, -400, 200, 100]);
+
+    // O período escolhido junto do gráfico vale para a tela toda.
+    await tap(tester, find.text('10 anos').last);
+    expect(lines(tester, 'Receita')['Sobras'], hasLength(120));
+    expect(find.textContaining('No cenário, ${monthYear(ym.add(119))} termina com'), findsOneWidget);
+    expect(find.textContaining('Em ${monthYear(ym.add(119))}: '), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
 

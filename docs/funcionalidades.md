@@ -118,7 +118,6 @@ No mesmo botão **Importar fatura**, escolha o extrato da conta corrente em CSV 
 
 ## Futuro
 
-- **Se tudo seguir como está**: quanto você terá em 1, 2, 5 ou 10 anos, dividido entre investimentos e dinheiro em conta, com o gráfico da evolução. A projeção parte do saldo inicial deste mês, o mesmo do Início, e dá para editar ali mesmo.
 - **Quando o orçamento alivia**: os meses em que parcelas e dívidas terminam e quanto isso libera por mês.
 - **Quanto vou ter em 10 anos?**: juros compostos a partir da sua carteira, com atalho para o simulador completo e para **Independência financeira**.
 
@@ -131,7 +130,20 @@ Na mesma tela, para testar decisões antes de tomá-las. O cartão avisa quando 
 - **Investir mais**: aporte extra por mês, com a rentabilidade que você informar.
 - **Adiantar parcelas**: cada compra parcelada ou dívida em andamento tem um botão **Adiantar**. Você informa quantas parcelas e quanto fica cada uma paga antes, e vê a economia e os meses que ficam livres. Em Dívidas, **E se eu adiantar?** abre o mesmo ajuste.
 
-Cada ajuste pode ser editado, ligado e desligado. A tabela mês a mês mostra quanto entra, sai (passe o mouse para ver fixos, variáveis, dívidas e aportes), sobra e fica em conta, já com o cenário e a diferença para a projeção atual. Abaixo, o resumo de como o período termina. Nada do simulador altera seus lançamentos.
+Cada ajuste pode ser editado, ligado e desligado, e muda na hora os gráficos e a tabela.
+
+**Projeção dos investimentos**: gráfico em 1, 2, 5 ou 10 anos, já com o cenário, com o **Total aportado** (o que você já colocou nos investimentos mais os próximos aportes, menos os resgates) e o **Total bruto** (o mesmo dinheiro com a rentabilidade esperada, sem descontar imposto nem inflação). Acima, quanto é juros e, com um cenário ligado, a diferença no total bruto.
+
+**Mês a mês**: gráfico com os valores de cada mês, sem somar os anteriores, para ver em que época sobra ou falta dinheiro:
+
+- **Receita**: só as receitas daquele mês.
+- **Gastos**: fixos, variáveis e dívidas, sem os investimentos.
+- **Investimentos**: os aportes do mês.
+- **Sobras**: receita menos gastos e investimentos. Num mês com resgate de investimento, ele entra na sobra (o balão avisa), porque o dinheiro volta para a conta.
+
+Acima do gráfico, o mês com mais folga e o mais apertado. Passe o mouse para ver os valores de um mês e quanto o cenário mudou a sobra.
+
+A tabela mês a mês mostra quanto entra, sai (passe o mouse para ver fixos, variáveis, dívidas e aportes), sobra e fica em conta, já com o cenário. Com um ajuste ligado, a coluna **Mudança no cenário** traz a diferença da sobra para a projeção atual. Acima da tabela, o resumo de como o período termina. A projeção parte do saldo inicial deste mês, o mesmo do Início. Nada do simulador altera seus lançamentos.
 
 ## Simuladores
 

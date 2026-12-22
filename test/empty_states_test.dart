@@ -84,7 +84,7 @@ void main() {
 
     await go(tester, 'Futuro');
     expect(find.text('A projeção precisa da sua renda e das contas'), findsOneWidget);
-    expect(find.textContaining('Se tudo seguir como está'), findsNothing);
+    expect(find.text('Mês a mês'), findsNothing);
     await tester.pump(const Duration(seconds: 1));
   });
 
@@ -111,7 +111,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.data.incomes, hasLength(1));
     await go(tester, 'Futuro');
-    expect(find.textContaining('Se tudo seguir como está'), findsOneWidget);
+    expect(find.text('Mês a mês'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
 }
