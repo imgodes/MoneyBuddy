@@ -46,6 +46,18 @@ void main() {
     expect(diff([IncomeChange('a', value: -1000, from: jan)]), [-1000, -1000, -1000, -1000]);
   });
 
+  test('receita extra entra só no mês da data', () {
+    final adj = [ExtraIncome('e', description: 'PLR', amount: 1500, date: DateTime(2027, 2, 28))];
+    expect(diff(adj), [0, 1500, 0, 0]);
+    final c = compareScenario(data(), adj, jan, 4);
+    expect(c.scenario.map((r) => r.revenue).toList(), [5000, 6500, 5000, 5000]);
+    // Fica em conta, sem virar investimento.
+    expect(c.scenario.last.cash - c.base.last.cash, closeTo(1500, 1e-6));
+    expect(c.scenario.last.invested, c.base.last.invested);
+    // O aumento em % parte do salário, sem contar a receita extra.
+    expect(diff([...adj, IncomeChange('a', value: 0.1, percent: true, from: feb)]), [0, 2000, 500, 500]);
+  });
+
   test('nova parcela soma mesmo com orçamento sobrando na categoria', () {
     expect(diff([NewInstallment('n', description: 'Celular', amount: 250, count: 2, from: feb)]), [0, -250, -250, 0]);
   });

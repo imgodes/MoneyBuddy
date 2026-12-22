@@ -28,6 +28,7 @@ String _describe(Adjustment a, AppState s) => switch (a) {
     i.percent
         ? '${i.value >= 0 ? '+' : '−'}${pct(i.value.abs())} (${_monthly(i.monthlyAmount(s.calc))}) a partir de ${i.from.shortLabel}'
         : '${_monthly(i.value)} a partir de ${i.from.shortLabel}',
+  ExtraIncome x => '+ ${brl(x.amount)} em ${dateBr(x.date)}',
   NewInstallment n => '${n.count}× de ${brl(n.amount)} (${brl(n.total)}) · ${n.from.shortLabel} a ${n.lastMonth.shortLabel}',
   ExtraInvestment e => '${_monthly(e.amount)} a partir de ${e.from.shortLabel} · rende ${pct(e.annualRate)} a.a.',
   Prepayment p => '${p.count} parcela(s) por ${brl(p.parcelValue)} cada = ${brl(p.total)} em ${p.from.shortLabel}',
@@ -35,6 +36,7 @@ String _describe(Adjustment a, AppState s) => switch (a) {
 
 IconData _icon(Adjustment a) => switch (a) {
   IncomeChange() => Icons.payments_outlined,
+  ExtraIncome() => Icons.card_giftcard_outlined,
   NewInstallment() => Icons.shopping_cart_outlined,
   ExtraInvestment() => Icons.trending_up,
   Prepayment() => Icons.fast_forward_outlined,
@@ -42,6 +44,7 @@ IconData _icon(Adjustment a) => switch (a) {
 
 Color _color(Adjustment a) => switch (a) {
   IncomeChange() => incomeColor,
+  ExtraIncome() => incomeColor,
   NewInstallment() => expenseColor,
   ExtraInvestment() => investColor,
   Prepayment() => debtColor,
@@ -84,6 +87,7 @@ Future<void> editAdjustment(BuildContext context, Adjustment a) async {
     context: context,
     builder: (_) => switch (a) {
       IncomeChange i => _IncomeDialog(initial: i),
+      ExtraIncome x => _ExtraIncomeDialog(initial: x),
       NewInstallment n => _InstallmentDialog(initial: n),
       ExtraInvestment e => _InvestDialog(initial: e),
       Prepayment p => _PrepayDialog(initial: p, calc: s.calc),
@@ -113,6 +117,7 @@ class _ScenarioChoicesState extends State<ScenarioChoices> {
       context: context,
       builder: (_) => switch (a) {
         IncomeChange i => _IncomeDialog(initial: i, isNew: true),
+        ExtraIncome x => _ExtraIncomeDialog(initial: x, isNew: true),
         NewInstallment n => _InstallmentDialog(initial: n, isNew: true),
         ExtraInvestment e => _InvestDialog(initial: e, isNew: true),
         Prepayment p => _PrepayDialog(initial: p, calc: s.calc, isNew: true),
@@ -149,6 +154,11 @@ class _ScenarioChoicesState extends State<ScenarioChoices> {
               onPressed: () => _add(context, IncomeChange(id(), value: 0.10, percent: true, from: next)),
               icon: const Icon(Icons.payments_outlined, size: 18),
               label: const Text('Mudar salário'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _add(context, ExtraIncome(id(), description: '', amount: 0, date: next.firstDay)),
+              icon: const Icon(Icons.card_giftcard_outlined, size: 18),
+              label: const Text('Receita extra'),
             ),
             OutlinedButton.icon(
               onPressed: () => _add(context, NewInstallment(id(), description: '', amount: 0, count: 10, from: next)),
@@ -473,6 +483,67 @@ class _IncomeDialogState extends State<_IncomeDialog> {
       onSave: () => Navigator.pop(
         context,
         IncomeChange(widget.initial.id, value: _parsed!, percent: _percent, from: _from, enabled: widget.initial.enabled),
+      ),
+    );
+  }
+}
+
+class _ExtraIncomeDialog extends StatefulWidget {
+  final ExtraIncome initial;
+  final bool isNew;
+  const _ExtraIncomeDialog({required this.initial, this.isNew = false});
+
+  @override
+  State<_ExtraIncomeDialog> createState() => _ExtraIncomeDialogState();
+}
+
+class _ExtraIncomeDialogState extends State<_ExtraIncomeDialog> {
+  final _key = GlobalKey<FormState>();
+  late final _desc = TextEditingController(text: widget.initial.description);
+  late final _amount = _moneyCtrl(widget.initial.amount);
+  late DateTime _date = widget.initial.date;
+
+  @override
+  Widget build(BuildContext context) {
+    final month = YearMonth.fromDate(_date);
+    final income = context.read<AppState>().calc.income(month);
+    final amount = parseMoney(_amount.text) ?? 0;
+    return _AdjustDialog(
+      title: 'Receita extra',
+      formKey: _key,
+      isNew: widget.isNew,
+      fields: [
+        TextFormField(
+          controller: _desc,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Descrição (opcional)', hintText: 'Ex.: 13º salário, PLR'),
+        ),
+        Focus(
+          onFocusChange: (_) => setState(() {}),
+          child: MoneyField(controller: _amount, label: 'Valor que você vai receber'),
+        ),
+        // A projeção começa no mês atual: uma data anterior não teria efeito.
+        DateField(
+          label: 'Quando cai na conta',
+          date: _date,
+          first: YearMonth.now().firstDay,
+          onChanged: (d) => setState(() => _date = d),
+        ),
+      ],
+      preview: Text(
+        amount > 0
+            ? 'Receita em ${month.shortLabel}: ${brl(income)} → ${brl(income + amount)}, só nesse mês.'
+            : 'Informe quanto você vai receber.',
+      ),
+      onSave: () => Navigator.pop(
+        context,
+        ExtraIncome(
+          widget.initial.id,
+          description: _desc.text.trim(),
+          amount: parseMoney(_amount.text)!,
+          date: _date,
+          enabled: widget.initial.enabled,
+        ),
       ),
     );
   }

@@ -122,7 +122,8 @@ final tours = <(String, List<TourStep>)>[
       TourStep(
         TourKeys.futureWhatIf,
         'E se...?',
-        'Experimente mudar o salário, uma parcela nova ou um gasto a menos e veja o efeito nos investimentos e mês a mês. '
+        'Experimente mudar o salário, uma receita extra como o 13º, uma parcela nova ou um aporte maior '
+            'e veja o efeito nos investimentos e mês a mês. '
             'Nada disso altera os seus dados.',
       ),
       TourStep(

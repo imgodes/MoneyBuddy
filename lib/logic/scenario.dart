@@ -51,6 +51,29 @@ class IncomeChange extends Adjustment {
   }
 }
 
+/// Receita que entra uma vez só, em [date]: 13º, PLR, venda de um bem.
+class ExtraIncome extends Adjustment {
+  String description;
+  double amount;
+  DateTime date;
+
+  ExtraIncome(super.id, {required this.description, required this.amount, required this.date, super.enabled});
+
+  @override
+  YearMonth get from => YearMonth.fromDate(date);
+
+  @override
+  String get title => description.isEmpty ? 'Receita extra' : description;
+
+  @override
+  void applyTo(AppData d, FinanceCalculator base) {
+    if (amount <= 0) return;
+    d.incomes.add(
+      Income(id: 'sim-$id', description: title, amount: amount, startMonth: from, recurring: false, payDay: date.day),
+    );
+  }
+}
+
 /// Nova compra parcelada: [amount] por parcela, [count] vezes, a partir de [from].
 class NewInstallment extends Adjustment {
   String description;

@@ -572,7 +572,10 @@ class DateField extends StatelessWidget {
   final String label;
   final DateTime date;
   final ValueChanged<DateTime> onChanged;
-  const DateField({super.key, required this.label, required this.date, required this.onChanged});
+
+  /// Primeira data que dá para escolher (padrão: 2000).
+  final DateTime? first;
+  const DateField({super.key, required this.label, required this.date, required this.onChanged, this.first});
 
   @override
   Widget build(BuildContext context) {
@@ -581,7 +584,8 @@ class DateField extends StatelessWidget {
         final d = await showDatePicker(
           context: context,
           initialDate: date,
-          firstDate: DateTime(2000),
+          // O calendário não abre se a data atual ficar antes da primeira.
+          firstDate: first == null ? DateTime(2000) : (date.isBefore(first!) ? date : first!),
           lastDate: DateTime(2100),
         );
         if (d != null) onChanged(d);

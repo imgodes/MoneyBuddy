@@ -126,6 +126,7 @@ No mesmo botão **Importar fatura**, escolha o extrato da conta corrente em CSV 
 Na mesma tela, para testar decisões antes de tomá-las. O cartão avisa quando algum mês fecha no vermelho e quanto falta. Os ajustes partem de tudo o que já está no orçamento:
 
 - **Mudar salário**: aumento (ou redução) em % ou em R$ a partir de um mês.
+- **Receita extra**: um valor que entra uma vez só, na data que você escolher, como o 13º ou a PLR.
 - **Nova parcela**: X reais em Y vezes a partir de um mês.
 - **Investir mais**: aporte extra por mês, com a rentabilidade que você informar.
 - **Adiantar parcelas**: cada compra parcelada ou dívida em andamento tem um botão **Adiantar**. Você informa quantas parcelas e quanto fica cada uma paga antes, e vê a economia e os meses que ficam livres. Em Dívidas, **E se eu adiantar?** abre o mesmo ajuste.

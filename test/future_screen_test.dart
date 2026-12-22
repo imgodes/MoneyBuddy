@@ -130,6 +130,42 @@ void main() {
       x.name: [for (final p in x.spots) p.y],
   };
 
+  testWidgets('"Receita extra" entra uma vez só, no mês da data', (tester) async {
+    addTearDown(tester.view.reset);
+    final s = await state();
+    await open(tester, s, const Size(1300, 1800));
+
+    await tap(tester, find.text('Receita extra'));
+    await tap(tester, find.text('Adicionar'));
+    expect(s.scenario, isEmpty, reason: 'sem valor não adiciona');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Descrição (opcional)'), 'PLR');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Valor que você vai receber'), '1500');
+
+    // Dia 20 no calendário, que abre no mês que vem.
+    await tap(tester, find.text('Quando cai na conta'));
+    await tap(tester, find.text('20'));
+    await tap(tester, find.text('OK'));
+    expect(
+      find.text('Receita em ${ym.add(1).shortLabel}: R\$\u00a04.000,00 → R\$\u00a05.500,00, só nesse mês.'),
+      findsOneWidget,
+    );
+    await tap(tester, find.text('Adicionar'));
+
+    final date = ym.add(1).dateWithDay(20);
+    expect((s.scenario.single as ExtraIncome).date, date);
+    expect(find.text('PLR'), findsOneWidget);
+    expect(find.text('+ R\$\u00a01.500,00 em ${DateFormat('dd/MM/yyyy').format(date)}'), findsOneWidget);
+    expect(lines(tester, 'Receita')['Receita'], [4000, 5500, ...List.filled(22, 4000)]);
+    expect(lines(tester, 'Receita')['Sobras']!.take(3), [-400, 1100, -400]);
+    expect(s.data.incomes, hasLength(1), reason: 'o cenário não altera os dados');
+
+    // Editar abre com o que foi informado.
+    await tap(tester, find.text('PLR'));
+    expect(find.text('1500,00'), findsOneWidget);
+    await tap(tester, find.text('Cancelar'));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('gráfico dos investimentos: aportado e bruto mudam com o simulador', (tester) async {
     addTearDown(tester.view.reset);
     final s = await state();
