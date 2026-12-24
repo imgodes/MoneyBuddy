@@ -96,7 +96,7 @@ final tours = <(String, List<TourStep>)>[
         TourKeys.debtsOverview,
         'Quando você fica livre',
         'O mês da última parcela e quanto todas as dívidas somam por mês. Em cada dívida, '
-            '"E se eu adiantar?" mostra quanto economiza.',
+            'simule adiantar parcelas ou, no financiamento, amortizar.',
       ),
     ],
   ),
@@ -122,8 +122,8 @@ final tours = <(String, List<TourStep>)>[
       TourStep(
         TourKeys.futureWhatIf,
         'E se...?',
-        'Experimente mudar o salário, uma receita extra como o 13º, uma parcela nova ou um aporte maior '
-            'e veja o efeito nos investimentos e mês a mês. '
+        'Experimente mudar o salário, uma receita extra como o 13º, uma parcela nova, um aporte maior '
+            'ou amortizar o financiamento, e veja o efeito nos investimentos e mês a mês. '
             'Nada disso altera os seus dados.',
       ),
       TourStep(

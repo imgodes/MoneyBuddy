@@ -375,7 +375,7 @@ class FinanceCalculator {
     final out = <ProjectionEvent>[];
     for (final d in data.debts) {
       if (d.lastMonth >= from && d.lastMonth <= to) {
-        out.add(ProjectionEvent(d.lastMonth, 'Dívida quitada: ${d.name}', d.monthlyPayment));
+        out.add(ProjectionEvent(d.lastMonth, 'Dívida quitada: ${d.name}', d.plannedFor(d.lastMonth)));
       }
     }
     for (final e in data.expenses) {

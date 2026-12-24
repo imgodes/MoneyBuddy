@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/app_state.dart';
 import '../logic/finance.dart';
+import '../logic/financing.dart';
 import '../logic/installments.dart';
 import '../logic/scenario.dart';
 import '../models/models.dart';
@@ -14,6 +15,8 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'amortization_charts.dart';
+import 'debts_screen.dart' show DebtForm;
 import 'investment_projection.dart';
 import 'monthly_flow_chart.dart';
 import 'tour.dart';
@@ -32,7 +35,23 @@ String _describe(Adjustment a, AppState s) => switch (a) {
   NewInstallment n => '${n.count}× de ${brl(n.amount)} (${brl(n.total)}) · ${n.from.shortLabel} a ${n.lastMonth.shortLabel}',
   ExtraInvestment e => '${_monthly(e.amount)} a partir de ${e.from.shortLabel} · rende ${pct(e.annualRate)} a.a.',
   Prepayment p => '${p.count} parcela(s) por ${brl(p.parcelValue)} cada = ${brl(p.total)} em ${p.from.shortLabel}',
+  Amortization m => _describeAmortization(m, s),
 };
+
+/// Frequências do pagamento extra, em meses (0 = uma vez).
+const _frequencies = {0: 'Uma vez', 1: 'Todo mês', 6: 'A cada 6 meses', 12: 'Todo ano'};
+
+String _describeAmortization(Amortization m, AppState s) {
+  final debt = s.data.debts.where((d) => d.id == m.targetId && d.financing != null).firstOrNull;
+  if (debt == null) return 'O financiamento não está mais em Dívidas';
+  final o = AmortizationOutcome(debt, m);
+  final when = m.every == 0
+      ? '${brl(m.amount)} em ${m.from.shortLabel}'
+      : '${brl(m.amount)}, ${_frequencies[m.every]!.toLowerCase()}, a partir de ${m.from.shortLabel}';
+  if (m.invest) return '$when · rende ${brl(o.netYield)} até ${o.lastBefore.shortLabel}, já sem imposto';
+  return '$when · ${m.goal == AmortizeGoal.term ? 'acaba em ${o.lastAfter.shortLabel}' : 'reduz a parcela'}'
+      ' · deixa de pagar ${brl(o.saved)}';
+}
 
 IconData _icon(Adjustment a) => switch (a) {
   IncomeChange() => Icons.payments_outlined,
@@ -40,6 +59,7 @@ IconData _icon(Adjustment a) => switch (a) {
   NewInstallment() => Icons.shopping_cart_outlined,
   ExtraInvestment() => Icons.trending_up,
   Prepayment() => Icons.fast_forward_outlined,
+  Amortization() => Icons.balance,
 };
 
 Color _color(Adjustment a) => switch (a) {
@@ -48,7 +68,33 @@ Color _color(Adjustment a) => switch (a) {
   NewInstallment() => expenseColor,
   ExtraInvestment() => investColor,
   Prepayment() => debtColor,
+  Amortization m => m.invest ? investColor : debtColor,
 };
+
+/// Simulação nova de amortização para [d], a partir deste mês (ou do primeiro do financiamento).
+Amortization _newAmortization(Debt d) {
+  final today = YearMonth.now();
+  return Amortization(
+    const Uuid().v4(),
+    targetId: d.id,
+    targetName: d.name,
+    amount: 0,
+    from: d.firstMonth > today ? d.firstMonth : today,
+  );
+}
+
+/// "Amortizar ou investir?" de um financiamento (tela Dívidas): fica só em memória, em Futuro › E se...?.
+/// Se já existe uma simulação para ele, abre para editar. Devolve true se ela ficou guardada.
+Future<bool> simulateAmortization(BuildContext context, Debt d) async {
+  final s = context.read<AppState>();
+  final existing = s.scenario.whereType<Amortization>().where((a) => a.targetId == d.id).firstOrNull;
+  final r = await showDialog<Adjustment>(
+    context: context,
+    builder: (_) => _AmortizeDialog(initial: existing ?? _newAmortization(d), isNew: existing == null),
+  );
+  if (r != null) s.upsertAdjustment(r);
+  return r != null;
+}
 
 /// "E se eu adiantar?" de uma dívida (tela Dívidas): abre o adiantamento do simulador, que fica só em memória.
 /// Se já existe um para a dívida, abre para editar. Devolve true se a simulação ficou guardada.
@@ -91,6 +137,7 @@ Future<void> editAdjustment(BuildContext context, Adjustment a) async {
       NewInstallment n => _InstallmentDialog(initial: n),
       ExtraInvestment e => _InvestDialog(initial: e),
       Prepayment p => _PrepayDialog(initial: p, calc: s.calc),
+      Amortization m => _AmortizeDialog(initial: m),
     },
   );
   if (r != null) s.upsertAdjustment(r);
@@ -121,9 +168,28 @@ class _ScenarioChoicesState extends State<ScenarioChoices> {
         NewInstallment n => _InstallmentDialog(initial: n, isNew: true),
         ExtraInvestment e => _InvestDialog(initial: e, isNew: true),
         Prepayment p => _PrepayDialog(initial: p, calc: s.calc, isNew: true),
+        Amortization m => _AmortizeDialog(initial: m, isNew: true),
       },
     );
     if (r != null) s.upsertAdjustment(r);
+  }
+
+  /// Abre a simulação do primeiro financiamento (dá para trocar no diálogo). Sem nenhum, ensina a cadastrar.
+  Future<void> _amortize(BuildContext context) async {
+    final s = context.read<AppState>();
+    if (amortizable(s.data, widget.today).isEmpty) {
+      final go = await confirmDialog(
+        context,
+        'Cadastre o financiamento',
+        'Para comparar amortizar com investir, o app precisa do valor financiado, da taxa de juros e do número de parcelas.',
+        confirm: 'Cadastrar',
+      );
+      if (!go || !context.mounted) return;
+      await showFormSheet(context, const DebtForm(startFinancing: true));
+      if (!context.mounted) return;
+    }
+    final debts = amortizable(s.data, widget.today);
+    if (debts.isNotEmpty) await _add(context, _newAmortization(debts.first));
   }
 
   @override
@@ -169,6 +235,11 @@ class _ScenarioChoicesState extends State<ScenarioChoices> {
               onPressed: () => _add(context, ExtraInvestment(id(), amount: 0, from: today)),
               icon: const Icon(Icons.trending_up, size: 18),
               label: const Text('Investir mais'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _amortize(context),
+              icon: const Icon(Icons.balance, size: 18),
+              label: const Text('Amortizar ou investir'),
             ),
             if (s.scenario.isNotEmpty) TextButton(onPressed: s.clearScenario, child: const Text('Limpar')),
           ],
@@ -358,6 +429,7 @@ class _AdjustDialog extends StatelessWidget {
   final Widget? preview;
   final VoidCallback onSave;
   final bool isNew;
+  final double width;
   const _AdjustDialog({
     required this.title,
     required this.formKey,
@@ -365,13 +437,14 @@ class _AdjustDialog extends StatelessWidget {
     required this.onSave,
     required this.isNew,
     this.preview,
+    this.width = 420,
   });
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(title),
     content: SizedBox(
-      width: 420,
+      width: width,
       child: Form(
         key: formKey,
         child: SingleChildScrollView(
@@ -787,6 +860,263 @@ class _PrepayDialogState extends State<_PrepayDialog> {
   }
 }
 
+class _AmortizeDialog extends StatefulWidget {
+  final Amortization initial;
+  final bool isNew;
+  const _AmortizeDialog({required this.initial, this.isNew = false});
+
+  @override
+  State<_AmortizeDialog> createState() => _AmortizeDialogState();
+}
+
+class _AmortizeDialogState extends State<_AmortizeDialog> {
+  final _key = GlobalKey<FormState>();
+  late final _debts = amortizable(context.read<AppState>().data, YearMonth.now());
+  late Debt? _debt = _debts.where((d) => d.id == widget.initial.targetId).firstOrNull ?? _debts.firstOrNull;
+  late final _amount = _moneyCtrl(widget.initial.amount);
+  late final _rate = TextEditingController(text: percentInput(widget.initial.annualRate));
+  late final _tax = TextEditingController(text: percentInput(widget.initial.taxRate));
+  late YearMonth _from = widget.initial.from;
+  late YearMonth? _until = widget.initial.until;
+  late int _every = widget.initial.every;
+  late AmortizeGoal _goal = widget.initial.goal;
+  late bool _invest = widget.initial.invest;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [_amount, _rate, _tax]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
+  /// Por que o mês escolhido não serve, ou null.
+  String? _monthError(Debt d) {
+    if (_from < YearMonth.now()) return 'Escolha este mês ou um mês à frente.';
+    if (_from < d.firstMonth) return 'O financiamento começa em ${d.firstMonth.label}.';
+    if (_from >= d.lastMonth) return 'A última parcela é a de ${d.lastMonth.label}: escolha um mês antes.';
+    if (_every > 0 && _until != null && _until! < _from) return 'O último mês precisa vir depois do primeiro.';
+    return null;
+  }
+
+  Amortization _value(Debt d) => Amortization(
+    widget.initial.id,
+    targetId: d.id,
+    targetName: d.name,
+    amount: parseMoney(_amount.text) ?? 0,
+    from: _from,
+    every: _every,
+    until: _every == 0 ? null : _until,
+    goal: _goal,
+    invest: _invest,
+    annualRate: PercentField.ratioOf(_rate) ?? 0,
+    taxRate: PercentField.ratioOf(_tax) ?? 0,
+    enabled: widget.initial.enabled,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final d = _debt;
+    if (d == null) {
+      return AlertDialog(
+        title: const Text('Amortizar ou investir'),
+        content: const Text('Este financiamento não está mais em Dívidas ou já acabou.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+      );
+    }
+    final error = _monthError(d);
+    final value = _value(d);
+    final ready = error == null && value.amount > 0;
+    Widget pair(Widget a, Widget b) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)],
+    );
+
+    return _AdjustDialog(
+      title: 'Amortizar ou investir',
+      formKey: _key,
+      isNew: widget.isNew,
+      width: 560,
+      fields: [
+        if (_debts.length > 1)
+          DropdownButtonFormField<Debt>(
+            initialValue: d,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Financiamento'),
+            items: [for (final x in _debts) DropdownMenuItem(value: x, child: Text(x.name))],
+            onChanged: (x) => setState(() {
+              _debt = x;
+              if (_from < x!.firstMonth) _from = x.firstMonth;
+            }),
+          ),
+        Text(
+          '${_debts.length > 1 ? 'Saldo' : '${d.name}: saldo'} devedor de ${brl(d.outstandingAfter(_from))} depois da parcela de '
+          '${_from.shortLabel}, acaba em ${d.lastMonth.shortLabel}.',
+          style: t.bodyMedium,
+        ),
+        pair(
+          MoneyField(controller: _amount, label: 'Quanto você tem', autofocus: true, positive: true),
+          DropdownButtonFormField<int>(
+            initialValue: _every,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Com que frequência'),
+            items: [for (final e in _frequencies.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+            onChanged: (v) => setState(() => _every = v!),
+          ),
+        ),
+        if (_every == 0)
+          _MonthField(label: 'Quando', value: _from, onChanged: (m) => setState(() => _from = m))
+        else
+          pair(
+            _MonthField(label: 'A partir de', value: _from, onChanged: (m) => setState(() => _from = m)),
+            _MonthField(label: 'Até', value: _until ?? d.lastMonth, onChanged: (m) => setState(() => _until = m)),
+          ),
+        if (error != null) Text(error, style: t.bodySmall?.copyWith(color: scheme.error)),
+        SegmentedButton<AmortizeGoal>(
+          segments: const [
+            ButtonSegment(value: AmortizeGoal.term, label: Text('Reduzir o prazo')),
+            ButtonSegment(value: AmortizeGoal.payment, label: Text('Reduzir a parcela')),
+          ],
+          selected: {_goal},
+          onSelectionChanged: (x) => setState(() => _goal = x.first),
+        ),
+        pair(
+          PercentField(controller: _rate, label: 'Se investir, rende', suffix: '% a.a.'),
+          PercentField(controller: _tax, label: 'Imposto sobre o ganho', helper: 'Isento (LCI, LCA): 0'),
+        ),
+        if (ready) _result(context, d, value) else Text('Informe o valor para comparar as duas opções.', style: t.bodySmall),
+      ],
+      onSave: () {
+        if (error == null) Navigator.pop(context, value);
+      },
+    );
+  }
+
+  Widget _result(BuildContext context, Debt d, Amortization value) {
+    final t = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final f = d.financing!;
+    final o = AmortizationOutcome(d, value);
+    final options = [
+      _ChoiceCard(
+        selected: !_invest,
+        color: debtColor,
+        title: 'Amortizar',
+        value: brl(o.saved),
+        label: f.correction > 0 || f.fees > 0
+            ? 'que você deixa de pagar em juros, correção e seguros'
+            : 'de juros que você deixa de pagar',
+        detail: amortizationEffect(o),
+        onTap: () => setState(() => _invest = false),
+      ),
+      _ChoiceCard(
+        selected: _invest,
+        color: investColor,
+        title: 'Investir',
+        value: brl(o.netYield),
+        label: 'de rendimento, já sem o imposto',
+        detail: 'Em ${o.lastBefore.shortLabel}, ${brl(o.total)} viram ${brl(o.total + o.netYield)}.',
+        onTap: () => setState(() => _invest = true),
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Qual entra na simulação?', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, c) => c.maxWidth >= 440
+              ? IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [Expanded(child: options[0]), const SizedBox(width: 12), Expanded(child: options[1])],
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [options[0], const SizedBox(height: 8), options[1]],
+                ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'O financiamento custa ${pct(f.annualCost)} ao ano; o investimento rende ${pct(value.annualRate)}, antes do imposto. '
+          'A conta de amortizar não inclui o que você faria com as parcelas que deixa de pagar: investi-las aumentaria '
+          'o ganho desse lado.',
+          style: t.bodySmall?.copyWith(color: muted),
+        ),
+      ],
+    );
+  }
+}
+
+/// Opção de escolha única com um valor em destaque.
+class _ChoiceCard extends StatelessWidget {
+  final bool selected;
+  final Color color;
+  final String title, value, label, detail;
+  final VoidCallback onTap;
+  const _ChoiceCard({
+    required this.selected,
+    required this.color,
+    required this.title,
+    required this.value,
+    required this.label,
+    required this.detail,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      child: Material(
+        color: selected ? scheme.primary.withValues(alpha: 0.06) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: selected ? BorderSide(color: scheme.primary, width: 2) : BorderSide(color: scheme.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                      size: 18,
+                      color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600, color: color)),
+                ),
+                Text(label, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                const SizedBox(height: 6),
+                Text(detail, style: t.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Resultado
 
@@ -819,12 +1149,21 @@ class _ScenarioTableState extends State<ScenarioTable> {
 
     final base = cmp.base.last, sim = cmp.scenario.last;
     final neg = cmp.scenarioFirstNegative, baseNeg = cmp.baseFirstNegative;
-    final dWorth = sim.netWorth - base.netWorth;
-    final same = dWorth.abs() < 0.005 && (sim.cash - base.cash).abs() < 0.005;
+    // Pagar dívida tira dinheiro da conta, mas também diminui o que se deve: o patrimônio conta os dois lados.
+    final dCash = sim.cash - base.cash, dInvested = sim.invested - base.invested, dOwed = cmp.owedDiff;
+    final dWorth = dCash + dInvested - dOwed;
+    final same = [dCash, dInvested, dOwed].every((v) => v.abs() < 0.005);
+    final changes = [
+      '${signed(dCash)} em conta',
+      if (dOwed.abs() >= 0.005) ...[
+        if (dInvested.abs() >= 0.005) '${signed(dInvested)} em investimentos',
+        '${signed(dOwed)} de saldo devedor',
+      ],
+    ].join(', ');
     final note = !on
         ? 'Em ${monthYearLabel(sim.month)} você termina com ${brl(sim.cash)} em conta e ${brl(sim.invested)} investidos.'
         : 'No cenário, ${monthYearLabel(sim.month)} termina com ${brl(sim.cash)} em conta. '
-              '${same ? 'Igual à projeção atual.' : 'Comparado à projeção atual: ${signed(sim.cash - base.cash)} em conta e ${signed(dWorth)} de patrimônio.'} '
+              '${same ? 'Igual à projeção atual.' : 'Comparado à projeção atual: $changes${dOwed.abs() < 0.005 ? ' e' : '. Somando tudo,'} ${signed(dWorth)} de patrimônio.'} '
               'Sobra média: ${brl(cmp.scenarioAvgNet)} por mês (atual: ${brl(cmp.baseAvgNet)}).';
     final cashWarning = neg != null
         ? 'O dinheiro em conta fica negativo em ${monthYearLabel(neg.month)}'

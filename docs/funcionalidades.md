@@ -87,6 +87,10 @@ No mesmo botão **Importar fatura**, escolha o extrato da conta corrente em CSV 
 - A parcela do mês tem **Marcar como paga** (com Desfazer) e mostra se vence em breve ou está atrasada.
 - **Paguei outro valor**: registra o valor realmente pago no mês (com desconto, juros ou amortização).
 - **E se eu adiantar?**: cria uma simulação de adiantamento em Futuro › E se...?, sem mudar a dívida.
+- **Financiamento**: ao cadastrar, escolha **Financiamento** e informe o valor financiado, o sistema (**Price** ou **SAC**), a taxa de juros ao ano ou ao mês e o número de parcelas. Se o contrato tiver, inclua a correção monetária (TR, poupança, IPCA ou outra, sempre como estimativa) e os seguros e taxas. O app calcula cada parcela, os juros e o saldo devedor, e a parcela certa de cada mês entra na Agenda, no Início e no Futuro.
+- **Saldo devedor no banco** (opcional): se o saldo do banco for diferente do calculado (você já amortizou ou o índice variou), informe-o com o mês, e as próximas parcelas partem dele. Se a amortização reduziu o prazo, ajuste também o total de parcelas.
+- **Ver parcelas**: a tabela do financiamento, com juros, amortização, parcela e saldo de cada mês.
+- **Amortizar ou investir?**: abre a comparação do financiamento em Futuro › E se...?.
 - As dívidas já quitadas ficam numa lista à parte.
 
 ## Investimentos
@@ -130,8 +134,11 @@ Na mesma tela, para testar decisões antes de tomá-las. O cartão avisa quando 
 - **Nova parcela**: X reais em Y vezes a partir de um mês.
 - **Investir mais**: aporte extra por mês, com a rentabilidade que você informar.
 - **Adiantar parcelas**: cada compra parcelada ou dívida em andamento tem um botão **Adiantar**. Você informa quantas parcelas e quanto fica cada uma paga antes, e vê a economia e os meses que ficam livres. Em Dívidas, **E se eu adiantar?** abre o mesmo ajuste.
+- **Amortizar ou investir**: para um financiamento, compara usar um dinheiro extra para amortizar ou para investir. Informe quanto você tem, se é uma vez só ou se repete, e se a amortização reduz o **prazo** ou a **parcela**. O app mostra quanto você deixa de pagar e quanto o mesmo dinheiro renderia até o fim original do financiamento, já sem o imposto sobre o ganho (começa em 15% e dá para mudar). A opção escolhida entra nos gráficos e na tabela. A conta de amortizar não inclui o que você faria com as parcelas que deixa de pagar.
 
 Cada ajuste pode ser editado, ligado e desligado, e muda na hora os gráficos e a tabela.
+
+**Amortizar (nome do financiamento)**: aparece quando há uma amortização ligada, com quatro gráficos lado a lado, **sem** e **com** a amortização extra: do que cada parcela é feita (amortização, juros e, se houver, seguros e taxas) e quanto da parcela abate a dívida. Todos usam a mesma escala, para ver quanto antes o financiamento acaba. O valor extra é pago à parte e não entra nos gráficos.
 
 **Projeção dos investimentos**: gráfico em 1, 2, 5 ou 10 anos, já com o cenário, com o **Total aportado** (o que você já colocou nos investimentos mais os próximos aportes, menos os resgates) e o **Total bruto** (o mesmo dinheiro com a rentabilidade esperada, sem descontar imposto nem inflação). Acima, quanto é juros e, com um cenário ligado, a diferença no total bruto.
 

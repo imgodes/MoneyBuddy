@@ -479,7 +479,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               if (d.installmentAt(_now) case final k?) 'parcela $k de ${d.totalInstallments}',
               'vence dia ${d.dueDay}',
             ].join(' · '),
-            trailing: '${brl(d.monthlyPayment)}/mês',
+            trailing: '${brl(d.plannedFor(d.installmentAt(_now) == null ? d.firstMonth : _now))}/mês',
             onEdit: () => showFormSheet(context, DebtForm(debt: d)),
           ),
         const SizedBox(height: 8),
@@ -688,7 +688,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           StatTile(
             label: 'Dívidas por mês',
-            value: debts.fold(0.0, (a, d) => a + d.monthlyPayment),
+            value: debts.fold(0.0, (a, d) => a + d.plannedFor(_now)),
             subtitle:
                 '${cards == 1 ? '1 cartão' : '$cards cartões'} · '
                 '${debts.length == 1 ? '1 dívida' : '${debts.length} dívidas'}',

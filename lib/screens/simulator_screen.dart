@@ -328,7 +328,37 @@ class GrowthChart extends StatelessWidget {
 
   /// Distância entre os rótulos do eixo de baixo (sem ela, o gráfico escolhe).
   final double? xInterval;
-  const GrowthChart({super.key, required this.series, required this.xLabel, this.tooltipTitle, this.fill = true, this.xInterval});
+
+  /// Limites fixos, para comparar gráficos na mesma escala (sem eles, valem os dos dados).
+  final double? minX, maxX, maxY;
+
+  /// Empilha as séries em áreas cheias: cada uma começa onde a anterior termina. O balão mostra o valor de cada uma.
+  final bool stacked;
+  const GrowthChart({
+    super.key,
+    required this.series,
+    required this.xLabel,
+    this.tooltipTitle,
+    this.fill = true,
+    this.xInterval,
+    this.minX,
+    this.maxX,
+    this.maxY,
+    this.stacked = false,
+  });
+
+  /// Pontos desenhados: os da série ou, empilhado, a soma com as de baixo.
+  List<List<FlSpot>> get _drawn {
+    if (!stacked) return [for (final s in series) s.spots];
+    final out = <List<FlSpot>>[];
+    for (final s in series) {
+      out.add([
+        for (var i = 0; i < s.spots.length; i++)
+          FlSpot(s.spots[i].x, s.spots[i].y + (out.isEmpty ? 0 : out.last[i].y)),
+      ]);
+    }
+    return out;
+  }
 
   LineTooltipItem _tooltip(LineBarSpot p, {required bool first, required ColorScheme scheme}) {
     final s = series[p.barIndex];
@@ -344,7 +374,7 @@ class GrowthChart extends StatelessWidget {
       children: [
         TextSpan(text: '— ', style: TextStyle(color: mark)),
         TextSpan(text: '${s.name}: ', style: const TextStyle(fontWeight: FontWeight.w400)),
-        TextSpan(text: brl(p.y)),
+        TextSpan(text: brl(s.spots[p.spotIndex].y)),
         if (note != null) TextSpan(text: ' ($note)', style: const TextStyle(fontWeight: FontWeight.w400)),
       ],
     );
@@ -352,15 +382,18 @@ class GrowthChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxY = series.expand((s) => s.spots).fold(0.0, (m, p) => math.max(m, p.y));
-    final minY = series.expand((s) => s.spots).fold(0.0, (m, p) => math.min(m, p.y));
+    final drawn = _drawn;
+    final top = maxY ?? drawn.expand((s) => s).fold<double>(0, (m, p) => math.max(m, p.y));
+    final minY = drawn.expand((s) => s).fold(0.0, (m, p) => math.min(m, p.y));
     final scheme = Theme.of(context).colorScheme;
     final grid = scheme.outlineVariant.withValues(alpha: 0.4);
     return Column(children: [
       Wrap(alignment: WrapAlignment.center, spacing: 16, runSpacing: 4, children: [
         for (final s in series)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            if (s.dash == null)
+            if (stacked)
+              Container(width: 10, height: 10, color: s.color)
+            else if (s.dash == null)
               Container(width: 12, height: 3, color: s.color)
             else
               // Pontilhado (traço curto) ou tracejado, como na linha.
@@ -381,8 +414,10 @@ class GrowthChart extends StatelessWidget {
       const SizedBox(height: 12),
       Expanded(
         child: LineChart(LineChartData(
+          minX: minX,
+          maxX: maxX,
           minY: minY < 0 ? minY * 1.08 : 0,
-          maxY: maxY <= 0 ? 1 : maxY * 1.08,
+          maxY: top <= 0 ? 1 : top * 1.08,
           gridData: FlGridData(drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: grid, strokeWidth: 1)),
           borderData: FlBorderData(show: false),
           titlesData: FlTitlesData(
@@ -428,15 +463,23 @@ class GrowthChart extends StatelessWidget {
               ],
             ),
           ),
+          betweenBarsData: [
+            if (stacked)
+              for (var i = 1; i < series.length; i++)
+                BetweenBarsData(fromIndex: i - 1, toIndex: i, color: series[i].color.withValues(alpha: 0.85)),
+          ],
           lineBarsData: [
-            for (final s in series)
+            for (final (i, s) in series.indexed)
               LineChartBarData(
-                spots: s.spots,
+                spots: drawn[i],
                 color: s.color,
-                barWidth: s.width,
+                barWidth: stacked ? 1 : s.width,
                 dashArray: s.dash,
                 dotData: const FlDotData(show: false),
-                belowBarData: BarAreaData(show: fill, color: s.color.withValues(alpha: 0.08)),
+                belowBarData: BarAreaData(
+                  show: stacked ? i == 0 : fill,
+                  color: s.color.withValues(alpha: stacked ? 0.85 : 0.08),
+                ),
               ),
           ],
         )),

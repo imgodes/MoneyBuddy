@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../utils/month.dart';
 import 'billing.dart';
 import 'finance.dart';
+import 'financing.dart';
 import 'installments.dart';
 
 /// Simulador "e se...?": ajustes aplicados sobre uma CÓPIA dos dados, para comparar
@@ -180,7 +181,8 @@ class Prepayment extends Adjustment {
     if (count <= 0) return;
     if (isDebt) {
       final debt = d.debts.where((x) => x.id == targetId).firstOrNull;
-      if (debt == null) return;
+      // Financiamento não adianta parcela: amortiza (veja [Amortization]).
+      if (debt == null || debt.financing != null) return;
       final n = math.min(count, debt.lastMonth.diff(from));
       if (n <= 0) return;
       debt.totalInstallments -= n;
@@ -220,9 +222,155 @@ class Prepayment extends Adjustment {
   }
 }
 
+/// Usar um dinheiro extra num financiamento: amortizar o saldo devedor ou, em vez disso, investir.
+/// [invest] diz qual das duas opções entra na projeção.
+class Amortization extends Adjustment {
+  final String targetId;
+
+  /// Nome do financiamento (para exibir mesmo que ele seja apagado depois).
+  final String targetName;
+  double amount;
+  @override
+  YearMonth from;
+
+  /// De quantos em quantos meses se repete (0 = uma vez só).
+  int every;
+
+  /// Último mês com pagamento extra, se repete (null = até o fim do financiamento).
+  YearMonth? until;
+  AmortizeGoal goal;
+  bool invest;
+
+  /// Rentabilidade do investimento ao ano e imposto sobre o ganho, como frações.
+  double annualRate, taxRate;
+
+  Amortization(
+    super.id, {
+    required this.targetId,
+    required this.targetName,
+    required this.amount,
+    required this.from,
+    this.every = 0,
+    this.until,
+    this.goal = AmortizeGoal.term,
+    this.invest = false,
+    this.annualRate = 0.10,
+    this.taxRate = 0.15,
+    super.enabled,
+  });
+
+  @override
+  String get title => invest ? 'Investir em vez de amortizar' : 'Amortizar $targetName';
+
+  List<ExtraAmortization> extrasFor(Debt debt) {
+    final last = debt.lastMonth;
+    final end = every == 0 ? from : (until == null || until! > last ? last : until!);
+    return [
+      if (amount > 0)
+        for (var m = from; m <= end; m = m.add(math.max(1, every))) ExtraAmortization(m, amount, goal),
+    ];
+  }
+
+  @override
+  void applyTo(AppData d, FinanceCalculator base) {
+    final debt = d.debts.where((x) => x.id == targetId).firstOrNull;
+    final f = debt?.financing;
+    if (debt == null || f == null) return;
+    if (!invest) {
+      f.extras.addAll(extrasFor(debt));
+      return;
+    }
+    // Investe nos mesmos meses, os mesmos valores que iriam para o financiamento. Meses seguidos com o mesmo
+    // valor viram um investimento só.
+    final applied = AmortizationOutcome(debt, this).applied;
+    for (var i = 0; i < applied.length;) {
+      var j = i;
+      while (j + 1 < applied.length &&
+          applied[j + 1].month == applied[j].month.add(1) &&
+          (applied[j + 1].extra - applied[i].extra).abs() < 0.005) {
+        j++;
+      }
+      d.investments.add(
+        Investment(
+          id: 'sim-$id-$i',
+          name: title,
+          type: 'Simulação',
+          expectedAnnualRate: annualRate,
+          plannedMonthlyContribution: applied[i].extra,
+          startMonth: applied[i].month,
+          plannedUntil: applied[j].month,
+        ),
+      );
+      i = j + 1;
+    }
+  }
+}
+
+/// As parcelas de um financiamento sem e com amortização extra.
+class ScheduleComparison {
+  final List<FinancingRow> before, after;
+  ScheduleComparison(this.before, this.after);
+
+  /// Meses em que houve amortização extra (a última pode ser menor: só o que faltava).
+  late final List<FinancingRow> applied = after.where((r) => r.extra > 0).toList();
+  double get total => applied.fold(0.0, (s, r) => s + r.extra);
+
+  static double _paid(List<FinancingRow> rows) => rows.fold(0.0, (s, r) => s + r.payment + r.extra);
+
+  /// Quanto se deixa de pagar: juros e, se houver, correção e seguros.
+  late final double saved = _paid(before) - _paid(after);
+
+  int get fewerInstallments => before.length - after.length;
+  YearMonth get lastBefore => before.last.month;
+  YearMonth get lastAfter => after.last.month;
+
+  /// Parcela do mês seguinte à primeira amortização, sem e com ela (null se já quitou).
+  double? get paymentBefore => _next(before);
+  double? get paymentAfter => _next(after);
+  double? _next(List<FinancingRow> rows) =>
+      applied.isEmpty ? null : rows.where((r) => r.month == applied.first.month.add(1)).firstOrNull?.payment;
+}
+
+/// O que todas as amortizações ligadas no cenário fazem, juntas, com um financiamento.
+class FinancingChange extends ScheduleComparison {
+  final String id, name;
+  FinancingChange(this.id, this.name, super.before, super.after);
+}
+
+/// Amortizar x investir o mesmo dinheiro: o que se deixa de pagar de juros e quanto ele renderia até o fim
+/// original do financiamento. Não conta o que se faria com as parcelas que deixam de existir.
+class AmortizationOutcome extends ScheduleComparison {
+  final Amortization _a;
+
+  AmortizationOutcome._(super.before, super.after, this._a);
+
+  factory AmortizationOutcome(Debt debt, Amortization a) {
+    final base = Debt.fromJson(debt.toJson());
+    final sim = Debt.fromJson(debt.toJson());
+    sim.financing!.extras.addAll(a.extrasFor(base));
+    return AmortizationOutcome._(base.schedule, sim.schedule, a);
+  }
+
+  /// Rendimento do mesmo dinheiro até [lastBefore], antes do imposto.
+  late final double grossYield = () {
+    final r = monthlyRate(_a.annualRate);
+    return applied.fold(0.0, (s, x) => s + x.extra * (math.pow(1 + r, lastBefore.diff(x.month)) - 1));
+  }();
+
+  /// Rendimento já sem o imposto sobre o ganho.
+  double get netYield => grossYield > 0 ? grossYield * (1 - _a.taxRate) : grossYield;
+}
+
+/// Financiamentos que ainda têm parcelas depois de [from].
+List<Debt> amortizable(AppData data, YearMonth from) =>
+    data.debts.where((d) => d.financing != null && d.lastMonth > from).toList();
+
 /// Parcelas que ainda dá para adiantar a partir de [from] (as que têm parcelas depois de [from]).
-List<ActiveInstallment> prepayable(FinanceCalculator calc, YearMonth from) =>
-    calc.installmentsIn(from).where((i) => i.remaining > 0).toList();
+/// Financiamento fica de fora: ele amortiza.
+List<ActiveInstallment> prepayable(FinanceCalculator calc, YearMonth from) {
+  final financed = {for (final d in calc.data.debts) if (d.financing != null) d.id};
+  return calc.installmentsIn(from).where((i) => i.remaining > 0 && !financed.contains(i.id)).toList();
+}
 
 /// Quantas parcelas restam DEPOIS de [from] para o alvo de um adiantamento.
 int remainingAfter(FinanceCalculator calc, {required String targetId, required bool isDebt, required YearMonth from}) {
@@ -257,7 +405,13 @@ AppData applyScenario(AppData data, List<Adjustment> adjustments, {YearMonth? to
 class ScenarioComparison {
   final List<ProjectionRow> base;
   final List<ProjectionRow> scenario;
-  ScenarioComparison(this.base, this.scenario);
+
+  /// Quanto a mais (ou a menos, se negativo) se deve em Dívidas no fim do período, por causa do cenário.
+  final double owedDiff;
+
+  /// Financiamentos com amortização extra no cenário.
+  final List<FinancingChange> amortized;
+  ScenarioComparison(this.base, this.scenario, {this.owedDiff = 0, this.amortized = const []});
 
   YearMonth get lastMonth => scenario.last.month;
 
@@ -279,6 +433,19 @@ class ScenarioComparison {
 
 ScenarioComparison compareScenario(AppData data, List<Adjustment> adjustments, YearMonth from, int months) {
   final base = FinanceCalculator(data, today: from).projection(from, months);
-  final sim = FinanceCalculator(applyScenario(data, adjustments, today: from), today: from).projection(from, months);
-  return ScenarioComparison(base, sim);
+  final copy = applyScenario(data, adjustments, today: from);
+  final sim = FinanceCalculator(copy, today: from).projection(from, months);
+  final last = from.add(months - 1);
+  double owed(AppData d) => d.debts.fold(0.0, (s, x) => s + x.outstandingAfter(last));
+  final changed = {for (final d in copy.debts) d.id: d};
+  return ScenarioComparison(
+    base,
+    sim,
+    owedDiff: owed(copy) - owed(data),
+    amortized: [
+      for (final d in data.debts)
+        if (changed[d.id] case final x? when x.financing != null && x.schedule.any((r) => r.extra > 0))
+          FinancingChange(d.id, d.name, d.schedule, x.schedule),
+    ],
+  );
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
+import '../logic/financing.dart';
 import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -114,7 +115,8 @@ class DebtsScreen extends StatelessWidget {
                             leading: const Icon(Icons.check_circle, color: incomeColor),
                             title: Text(d.name),
                             subtitle: Text(
-                              'Quitada em ${d.lastMonth.label} · ${d.totalInstallments} parcelas de ${brl(d.monthlyPayment)}',
+                              'Quitada em ${d.lastMonth.label} · ${d.totalInstallments} parcelas'
+                              '${d.financing == null ? ' de ${brl(d.monthlyPayment)}' : ''}',
                             ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => showFormSheet(context, DebtForm(debt: d)),
@@ -248,8 +250,9 @@ class _Timeline extends StatelessWidget {
           builder: (context, c) {
             final nameW = c.maxWidth >= 600 ? 168.0 : 110.0;
             final barW = c.maxWidth - nameW - 12;
-            // Marcas de ano em ano, a partir do mês escolhido.
-            final ticks = [for (var k = 12; k < span - 2; k += 12) k];
+            // Marcas de ano em ano, a partir do mês escolhido; em prazos longos, de 2, 5 ou 10 em 10 anos.
+            final step = const [12, 24, 60, 120].firstWhere((m) => m / span * barW >= 64, orElse: () => 120);
+            final ticks = [for (var k = step; k < span - 2; k += step) k];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -348,6 +351,9 @@ class _DebtCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final d = debt;
+    final f = d.financing;
+    final planned = d.plannedFor(ym);
+    final row = d.rowAt(ym);
     final paidCount = d.paidCount(ym);
     final remaining = d.remainingCount(ym);
     final current = d.installmentAt(ym);
@@ -384,15 +390,18 @@ class _DebtCard extends StatelessWidget {
       final v = await askMoney(
         context,
         'Valor pago em ${ym.label}',
-        initial: custom ?? d.monthlyPayment,
-        message: 'Use se pagou um valor diferente da parcela (juros, multa, amortização...).',
+        initial: custom ?? planned,
+        message: f == null
+            ? 'Use se pagou um valor diferente da parcela (juros, multa, amortização...).'
+            : 'Vale só para este mês. Se você amortizou, abra Editar e informe o saldo devedor do banco: '
+                  'as próximas parcelas são recalculadas.',
       );
-      if (v != null) s.setDebtPayment(d, ym, (v - d.monthlyPayment).abs() < 0.005 ? null : v);
+      if (v != null) s.setDebtPayment(d, ym, (v - planned).abs() < 0.005 ? null : v);
     }
 
     Future<void> simulate() async {
       final messenger = ScaffoldMessenger.of(context);
-      if (!await simulateDebtPrepayment(context, d)) return;
+      if (!await (f == null ? simulateDebtPrepayment(context, d) : simulateAmortization(context, d))) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(
@@ -430,7 +439,10 @@ class _DebtCard extends StatelessWidget {
                         Text(
                           [
                             if (d.creditor.isNotEmpty) d.creditor,
-                            '${brl(d.monthlyPayment)}/mês',
+                            if (f == null)
+                              '${brl(d.monthlyPayment)}/mês'
+                            else
+                              '${f.system.label}, ${percentInput(f.rate)}% ${f.rateIsMonthly ? 'a.m.' : 'a.a.'}',
                             'vence dia ${d.dueDay}',
                           ].join(' · '),
                           style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -442,8 +454,8 @@ class _DebtCard extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(brl(d.remainingBalance(ym)), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                      Text('ainda a pagar', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      Text(brl(d.outstandingAfter(ym)), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      Text(f == null ? 'ainda a pagar' : 'saldo devedor', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                     ],
                   ),
                 ],
@@ -529,10 +541,10 @@ class _DebtCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(brl(custom ?? d.monthlyPayment), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            Text(brl(custom ?? planned), style: const TextStyle(fontWeight: FontWeight.w600)),
                             if (custom != null)
                               Text(
-                                'previsto ${brl(d.monthlyPayment)}',
+                                'previsto ${brl(planned)}',
                                 style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                               ),
                           ],
@@ -550,6 +562,16 @@ class _DebtCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (row != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                [
+                  'Desta parcela, ${brl(row.interest)} são juros e ${brl(row.amortization)} abatem a dívida',
+                  if (row.fees > 0) '${brl(row.fees)} são seguros e taxas',
+                ].join('; '),
+                style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 4,
@@ -563,8 +585,17 @@ class _DebtCard extends StatelessWidget {
                 if (d.lastMonth > YearMonth.now())
                   TextButton.icon(
                     onPressed: simulate,
-                    icon: const Icon(Icons.fast_forward_outlined, size: 18),
-                    label: const Text('E se eu adiantar?'),
+                    icon: Icon(f == null ? Icons.fast_forward_outlined : Icons.balance, size: 18),
+                    label: Text(f == null ? 'E se eu adiantar?' : 'Amortizar ou investir?'),
+                  ),
+                if (f != null)
+                  TextButton.icon(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _ScheduleDialog(debt: d, ym: ym),
+                    ),
+                    icon: const Icon(Icons.table_rows_outlined, size: 18),
+                    label: const Text('Ver parcelas'),
                   ),
                 TextButton.icon(
                   onPressed: () => showFormSheet(context, DebtForm(debt: d)),
@@ -580,9 +611,133 @@ class _DebtCard extends StatelessWidget {
   }
 }
 
+/// Tabela do financiamento: juros, amortização e saldo de cada parcela, aberta na do mês.
+class _ScheduleDialog extends StatefulWidget {
+  final Debt debt;
+  final YearMonth ym;
+  const _ScheduleDialog({required this.debt, required this.ym});
+
+  @override
+  State<_ScheduleDialog> createState() => _ScheduleDialogState();
+}
+
+class _ScheduleDialogState extends State<_ScheduleDialog> {
+  static const _rowHeight = 36.0;
+  late final _scroll = ScrollController(
+    // Uma linha antes, para dar contexto.
+    initialScrollOffset: ((widget.debt.paidCount(widget.ym) - 2) * _rowHeight).clamp(0, double.infinity),
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final d = widget.debt;
+    final rows = d.schedule;
+    double sum(double Function(FinancingRow) f) => rows.fold(0.0, (s, r) => s + f(r));
+    final correction = sum((r) => r.correction);
+    final fees = sum((r) => r.fees);
+    final muted = t.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+
+    Widget line(List<String> cells, {TextStyle? style, Color? color}) => Container(
+      height: _rowHeight,
+      color: color,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          for (var i = 0; i < cells.length; i++)
+            Expanded(
+              flex: i == 0 ? 2 : 3,
+              child: Text(cells[i], textAlign: i < 2 ? TextAlign.start : TextAlign.end, style: style, maxLines: 1),
+            ),
+        ],
+      ),
+    );
+
+    return AlertDialog(
+      title: Text('Parcelas de ${d.name}'),
+      content: SizedBox(
+        width: 680,
+        height: 560,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              [
+                'No contrato todo: ${brl(sum((r) => r.interest))} de juros',
+                if (correction > 0) '${brl(correction)} de correção',
+                if (fees > 0) '${brl(fees)} de seguros e taxas',
+              ].join(', '),
+              style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: c.maxWidth < 560 ? 560 : c.maxWidth,
+                    child: Column(
+                      children: [
+                        line(['Nº', 'Mês', 'Juros', 'Amortização', 'Parcela', 'Saldo'], style: muted),
+                        const Divider(height: 1),
+                        Expanded(
+                          child: ListView.builder(
+                            controller: _scroll,
+                            itemExtent: _rowHeight,
+                            itemCount: rows.length,
+                            itemBuilder: (_, i) {
+                              final r = rows[i];
+                              final current = r.month == widget.ym;
+                              return line(
+                                [
+                                  '${r.number}',
+                                  r.month.shortLabel,
+                                  brl(r.interest),
+                                  brl(r.amortization),
+                                  brl(r.payment),
+                                  brl(r.balance),
+                                ],
+                                style: current ? const TextStyle(fontWeight: FontWeight.w600) : null,
+                                color: current ? scheme.secondaryContainer : null,
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+    );
+  }
+}
+
+/// Correções prontas do formulário (estimativas ao mês). O resto é "Outra".
+const _corrections = [
+  (0.0, 'Nenhuma'),
+  (0.001, 'TR (cerca de 0,10% ao mês)'),
+  (0.005, 'Poupança (cerca de 0,50% ao mês)'),
+  (0.004, 'IPCA (cerca de 0,40% ao mês)'),
+];
+
 class DebtForm extends StatefulWidget {
   final Debt? debt;
-  const DebtForm({super.key, this.debt});
+
+  /// Dívida nova: já abre em "Financiamento".
+  final bool startFinancing;
+  const DebtForm({super.key, this.debt, this.startFinancing = false});
 
   @override
   State<DebtForm> createState() => _DebtFormState();
@@ -600,10 +755,70 @@ class _DebtFormState extends State<DebtForm> {
   late YearMonth _first = widget.debt?.firstMonth ?? _ref;
   late final _current = TextEditingController(text: '${_ref.diff(_first) + 1}');
 
+  late final Financing? _old = widget.debt?.financing;
+  late bool _financed = widget.debt == null ? widget.startFinancing : _old != null;
+  late AmortizationSystem _system = _old?.system ?? AmortizationSystem.price;
+  late bool _monthlyRate = _old?.rateIsMonthly ?? false;
+  late final _principal = TextEditingController(text: moneyInput(_old?.principal ?? 0));
+  late final _rate = TextEditingController(text: _old == null ? '' : percentInput(_old.rate));
+  late final _fees = TextEditingController(text: moneyInput(_old?.fees ?? 0));
+  late final _balance = TextEditingController(text: moneyInput(_old?.balance ?? 0));
+  late YearMonth _balanceMonth = _old?.balanceMonth ?? _lastDue();
+
+  /// Correção escolhida na lista, ou null para "Outra" (digitada em [_otherCorrection]).
+  late double? _correction = _corrections.any((c) => c.$1 == (_old?.correction ?? 0)) ? _old?.correction ?? 0 : null;
+  late final _otherCorrection = TextEditingController(text: _correction == null ? percentInput(_old!.correction) : '');
+
+  /// Mês da última parcela que já venceu: é até ela que o saldo do banco costuma valer.
+  YearMonth _lastDue() {
+    final now = YearMonth.now();
+    return DateTime.now().day >= (widget.debt?.dueDay ?? 10) ? now : now.add(-1);
+  }
+
   @override
   void initState() {
     super.initState();
-    _payment.addListener(() => setState(() {}));
+    for (final c in [_payment, _principal, _rate, _fees, _balance, _otherCorrection]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
+  /// O contrato digitado, ou null enquanto falta algum dado.
+  Financing? get _contract {
+    final principal = parseMoney(_principal.text);
+    final rate = PercentField.ratioOf(_rate);
+    if (principal == null || principal <= 0 || rate == null) return null;
+    final balance = parseMoney(_balance.text);
+    return Financing(
+      principal: principal,
+      system: _system,
+      rate: rate,
+      rateIsMonthly: _monthlyRate,
+      correction: _correction ?? PercentField.ratioOf(_otherCorrection) ?? 0,
+      fees: parseMoney(_fees.text) ?? 0,
+      balance: balance == null || balance <= 0 ? null : balance,
+      balanceMonth: balance == null || balance <= 0 ? null : _balanceMonth,
+    );
+  }
+
+  /// O mês do saldo do banco precisa cair antes da última parcela.
+  String? _balanceError(int total) {
+    if ((parseMoney(_balance.text) ?? 0) <= 0 || total <= 0) return null;
+    final n = _balanceMonth.diff(_first) + 1;
+    if (n < 0) return 'Em ${_balanceMonth.shortLabel} o financiamento ainda não tinha começado.';
+    if (n >= total) return 'Em ${_balanceMonth.shortLabel} o financiamento já teria acabado.';
+    return null;
+  }
+
+  String _contractSummary(int total) {
+    final d = Debt(id: '', name: '', monthlyPayment: 0, totalInstallments: total, firstMonth: _first, financing: _contract);
+    final rows = d.schedule;
+    final at = d.installmentAt(_ref) == null ? _first : _ref;
+    final interest = rows.fold(0.0, (s, r) => s + r.interest);
+    final last = rows.last;
+    return 'Parcela de ${at.shortLabel}: ${brl(d.plannedFor(at))}, com ${brl(d.rowAt(at)!.interest)} de juros. '
+        '${rows.first.payment != last.payment ? 'A última, em ${last.month.label}: ${brl(last.payment)}. ' : 'Termina em ${last.month.label}. '}'
+        'Juros no contrato todo: ${brl(interest)}. Saldo devedor depois de ${at.shortLabel}: ${brl(d.outstandingAfter(at))}.';
   }
 
   void _syncFromCurrent(String v) {
@@ -631,28 +846,77 @@ class _DebtFormState extends State<DebtForm> {
             },
       onSave: () {
         if (!_key.currentState!.validate()) return;
-        s.upsertDebt(Debt(
+        final contract = _financed ? _contract : null;
+        if (_financed && (contract == null || _balanceError(total) != null)) return;
+        final debt = Debt(
           id: widget.debt?.id ?? newId(),
           name: _name.text.trim(),
           creditor: _creditor.text.trim(),
-          monthlyPayment: parseMoney(_payment.text)!,
+          monthlyPayment: contract == null ? parseMoney(_payment.text)! : 0,
           totalInstallments: int.parse(_total.text),
           firstMonth: _first,
           paidAmounts: widget.debt?.paidAmounts,
           notes: _notes.text.trim(),
           dueDay: int.parse(_dueDay.text),
           paidMonths: widget.debt?.paidMonths,
-        ));
+          financing: contract,
+        );
+        if (contract != null) {
+          debt.monthlyPayment = debt.plannedFor(debt.installmentAt(_ref) == null ? _first : _ref);
+        }
+        s.upsertDebt(debt);
         Navigator.pop(context);
       },
       children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Parcela fixa')),
+            ButtonSegment(value: true, label: Text('Financiamento')),
+          ],
+          selected: {_financed},
+          onSelectionChanged: (x) => setState(() => _financed = x.first),
+        ),
+        Text(
+          _financed
+              ? 'Com o valor, a taxa e o prazo do contrato, o app calcula parcelas, juros e saldo devedor.'
+              : 'Para empréstimos e acordos em que você só precisa do valor da parcela.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
         TextFormField(
           controller: _name,
           decoration: const InputDecoration(labelText: 'Nome', hintText: 'Financiamento do carro, empréstimo...'),
           validator: (v) => (v == null || v.trim().isEmpty) ? 'Obrigatório' : null,
         ),
         TextFormField(controller: _creditor, decoration: const InputDecoration(labelText: 'Credor (opcional)')),
-        MoneyField(controller: _payment, label: 'Valor da parcela mensal'),
+        if (!_financed)
+          MoneyField(controller: _payment, label: 'Valor da parcela mensal')
+        else ...[
+          MoneyField(controller: _principal, label: 'Valor financiado', helper: 'Sem a entrada', positive: true),
+          SegmentedButton<AmortizationSystem>(
+            segments: const [
+              ButtonSegment(value: AmortizationSystem.price, label: Text('Price: parcela fixa')),
+              ButtonSegment(value: AmortizationSystem.sac, label: Text('SAC: parcela cai')),
+            ],
+            selected: {_system},
+            onSelectionChanged: (x) => setState(() => _system = x.first),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: PercentField(controller: _rate, label: 'Taxa de juros')),
+              const SizedBox(width: 12),
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('ao ano')),
+                  ButtonSegment(value: true, label: Text('ao mês')),
+                ],
+                selected: {_monthlyRate},
+                onSelectionChanged: (x) => setState(() => _monthlyRate = x.first),
+              ),
+            ],
+          ),
+        ],
         IntField(controller: _dueDay, label: 'Dia de vencimento da parcela', min: 1, max: 31),
         IntField(controller: _total, label: 'Total de parcelas', min: 1, max: 600, onChanged: (_) => setState(() {})),
         IntField(
@@ -676,7 +940,50 @@ class _DebtFormState extends State<DebtForm> {
             }
           },
         ),
-        if (last != null)
+        if (_financed) ...[
+          DropdownButtonFormField<double?>(
+            initialValue: _correction,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Correção monetária',
+              helperText: 'Está no contrato. O índice muda todo mês: o app usa a estimativa.',
+              helperMaxLines: 2,
+            ),
+            items: [
+              for (final (v, label) in _corrections) DropdownMenuItem(value: v, child: Text(label)),
+              const DropdownMenuItem(value: null, child: Text('Outra')),
+            ],
+            onChanged: (v) => setState(() => _correction = v),
+          ),
+          if (_correction == null)
+            PercentField(controller: _otherCorrection, label: 'Correção', suffix: '% ao mês', max: 10),
+          MoneyField(
+            controller: _fees,
+            label: 'Seguros e taxas por mês (opcional)',
+            required: false,
+            helper: 'O que vem na parcela além dos juros e da amortização',
+          ),
+          MoneyField(
+            controller: _balance,
+            label: 'Saldo devedor no banco (opcional)',
+            required: false,
+            helper: 'Se for diferente do calculado: as próximas parcelas partem dele',
+          ),
+          if ((parseMoney(_balance.text) ?? 0) > 0)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Saldo depois da parcela de'),
+              subtitle: _balanceError(total) == null
+                  ? null
+                  : Text(_balanceError(total)!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              trailing: Text(_balanceMonth.label),
+              onTap: () async {
+                final m = await pickMonth(context, _balanceMonth);
+                if (m != null) setState(() => _balanceMonth = m);
+              },
+            ),
+        ],
+        if (last != null && (!_financed || _contract != null))
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -684,7 +991,7 @@ class _DebtFormState extends State<DebtForm> {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              'Termina em ${last.label}. Total ${brl(pay * total)}.'
+              _financed ? _contractSummary(total) : 'Termina em ${last.label}. Total ${brl(pay * total)}.'
               '${_ref <= last ? ' Faltam ${(last.diff(_ref)).clamp(0, total)} parcelas depois de ${_ref.shortLabel} '
                   '(${brl(pay * last.diff(_ref).clamp(0, total))}).' : ''}',
             ),

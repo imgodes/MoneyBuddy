@@ -1,3 +1,4 @@
+import '../logic/financing.dart';
 import '../models/models.dart';
 import '../utils/month.dart';
 
@@ -94,6 +95,8 @@ AppData demoData({YearMonth? now}) {
         firstMonth: cur.add(-21),
         dueDay: 20,
         paidMonths: {k(-1)},
+        // 48 parcelas a 1,5% ao mês: dá os mesmos R$ 890,00.
+        financing: Financing(principal: 30298, system: AmortizationSystem.price, rate: 0.015, rateIsMonthly: true),
       ),
       Debt(
         id: id(),

@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 import '../widgets/common.dart';
+import 'amortization_charts.dart';
 import 'expense_form.dart';
 import 'investment_projection.dart';
 import 'scenario_tab.dart';
@@ -83,6 +84,10 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
                       const SizedBox(height: 12),
                       whatIf,
                       const SizedBox(height: 12),
+                      for (final c in cmp.amortized) ...[
+                        AmortizationCharts(key: ValueKey(c.id), change: c),
+                        const SizedBox(height: 12),
+                      ],
                       InvestmentProjection(cmp: cmp, months: _months, onMonths: (m) => setState(() => _months = m)),
                       const SizedBox(height: 12),
                       ScenarioTable(cmp: cmp, months: _months, onMonths: (m) => setState(() => _months = m)),

@@ -276,6 +276,9 @@ class MoneyField extends StatelessWidget {
   final bool autofocus;
   final bool allowNegative;
 
+  /// Não aceita zero.
+  final bool positive;
+
   const MoneyField({
     super.key,
     required this.controller,
@@ -284,6 +287,7 @@ class MoneyField extends StatelessWidget {
     this.helper,
     this.autofocus = false,
     this.allowNegative = false,
+    this.positive = false,
   });
 
   @override
@@ -297,12 +301,52 @@ class MoneyField extends StatelessWidget {
       validator: (v) {
         if (!required && (v == null || v.trim().isEmpty)) return null;
         final p = parseMoney(v ?? '');
-        if (p == null) return 'Informe um valor';
+        if (p == null || (positive && p == 0)) return 'Informe um valor';
         if (p < 0 && !allowNegative) return 'Valor inválido';
         return null;
       },
     );
   }
+}
+
+/// Campo de porcentagem: mostra "11,5"; use [ratioOf] para ler como fração (0.115).
+class PercentField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final String suffix;
+  final double max;
+  final String? helper;
+  final ValueChanged<String>? onChanged;
+
+  const PercentField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.suffix = '%',
+    this.max = 100,
+    this.helper,
+    this.onChanged,
+  });
+
+  static double? ratioOf(TextEditingController c) {
+    final v = parseMoney(c.text);
+    return v == null ? null : v / 100;
+  }
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: controller,
+    decoration: InputDecoration(labelText: label, suffixText: suffix, helperText: helper, helperMaxLines: 2),
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+    onChanged: onChanged,
+    validator: (v) {
+      final p = parseMoney(v ?? '');
+      if (p == null) return 'Informe a taxa';
+      if (p > max) return 'Máximo ${percentInput(max / 100)}%';
+      return null;
+    },
+  );
 }
 
 class IntField extends StatelessWidget {

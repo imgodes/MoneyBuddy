@@ -27,3 +27,9 @@ double? parseMoney(String input) {
 }
 
 String moneyInput(double v) => v == 0 ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
+
+/// Fração em texto para campo de porcentagem, sem zeros à toa: 0.115 → "11,5".
+String percentInput(double ratio) {
+  final s = (ratio * 100).toStringAsFixed(4).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  return s.replaceAll('.', ',');
+}

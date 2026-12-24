@@ -111,7 +111,7 @@ List<DueItem> dueItems(FinanceCalculator calc, YearMonth ym) {
       kind: DueKind.debt,
       date: ym.dateWithDay(d.dueDay),
       title: d.name,
-      subtitle: 'Dívida · parcela $n/${d.totalInstallments}${d.creditor.isNotEmpty ? ' · ${d.creditor}' : ''}',
+      subtitle: 'Dívida · parcela $n/${d.installmentCount}${d.creditor.isNotEmpty ? ' · ${d.creditor}' : ''}',
       amount: d.actualFor(ym),
       paid: d.paidMonths.contains(ym.key),
       source: d,

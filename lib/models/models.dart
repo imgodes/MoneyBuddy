@@ -1,3 +1,4 @@
+import '../logic/financing.dart';
 import '../utils/month.dart';
 
 enum ExpenseGroup { fixed, variable }
@@ -279,6 +280,9 @@ class Debt {
   final String id;
   String name;
   String creditor;
+
+  /// Valor da parcela. Em financiamento, é só a parcela do mês em que foi salvo (para versões antigas do app
+  /// lerem o backup): use [plannedFor], que segue a tabela do contrato.
   double monthlyPayment;
   int totalInstallments;
 
@@ -295,6 +299,9 @@ class Debt {
   /// Meses em que a parcela foi marcada como paga.
   Set<String> paidMonths;
 
+  /// Contrato do financiamento (null = parcela fixa informada).
+  Financing? financing;
+
   Debt({
     required this.id,
     required this.name,
@@ -306,29 +313,76 @@ class Debt {
     this.notes = '',
     this.dueDay = 10,
     Set<String>? paidMonths,
+    this.financing,
   })  : paidAmounts = paidAmounts ?? {},
         paidMonths = paidMonths ?? {};
 
-  YearMonth get lastMonth => firstMonth.add(totalInstallments - 1);
+  List<FinancingRow>? _schedule;
+  Object? _scheduleKey;
+
+  /// Tabela do financiamento, parcela a parcela (vazia se a dívida tem parcela fixa).
+  List<FinancingRow> get schedule {
+    final f = financing;
+    if (f == null) return const [];
+    final key = (
+      (f.principal, f.system, f.rate, f.rateIsMonthly, f.correction, f.fees, f.balance, f.balanceMonth, f.extras.length),
+      totalInstallments,
+      firstMonth,
+    );
+    if (key != _scheduleKey) {
+      _schedule = f.schedule(firstMonth, totalInstallments);
+      _scheduleKey = key;
+    }
+    return _schedule!;
+  }
+
+  FinancingRow? rowAt(YearMonth ym) => schedule.elementAtOrNull(_index(ym));
+
+  /// Posição de [ym] na tabela, ou uma posição que não existe (o elementAtOrNull não aceita negativo).
+  int _index(YearMonth ym) => ym < firstMonth ? totalInstallments : ym.diff(firstMonth);
+
+  /// Quantas parcelas serão pagas: menos que [totalInstallments] só com amortização simulada que reduz o prazo.
+  int get installmentCount => financing == null ? totalInstallments : schedule.length;
+
+  YearMonth get lastMonth => firstMonth.add(installmentCount - 1);
 
   /// Número da parcela (1..N) que cai em [ym], ou null se fora do período.
   int? installmentAt(YearMonth ym) {
     final n = ym.diff(firstMonth) + 1;
-    return (n >= 1 && n <= totalInstallments) ? n : null;
+    return (n >= 1 && n <= installmentCount) ? n : null;
   }
 
-  double plannedFor(YearMonth ym) => installmentAt(ym) == null ? 0 : monthlyPayment;
+  /// Parcela prevista em [ym] (mais a amortização extra, no simulador).
+  double plannedFor(YearMonth ym) {
+    if (installmentAt(ym) == null) return 0;
+    if (financing == null) return monthlyPayment;
+    final r = rowAt(ym)!;
+    return r.payment + r.extra;
+  }
 
-  double actualFor(YearMonth ym) => installmentAt(ym) == null ? 0 : (paidAmounts[ym.key] ?? monthlyPayment);
+  double actualFor(YearMonth ym) => installmentAt(ym) == null ? 0 : (paidAmounts[ym.key] ?? plannedFor(ym));
 
   /// Parcelas já pagas considerando [ref] como mês atual (a parcela do mês conta como paga).
-  int paidCount(YearMonth ref) => (ref.diff(firstMonth) + 1).clamp(0, totalInstallments);
+  int paidCount(YearMonth ref) => (ref.diff(firstMonth) + 1).clamp(0, installmentCount);
 
-  int remainingCount(YearMonth ref) => totalInstallments - paidCount(ref);
+  int remainingCount(YearMonth ref) => installmentCount - paidCount(ref);
 
-  double remainingBalance(YearMonth ref) => remainingCount(ref) * monthlyPayment;
+  /// Soma das parcelas que faltam depois de [ref] (em financiamento, com os juros que ainda vão ser cobrados).
+  double remainingBalance(YearMonth ref) => financing == null
+      ? remainingCount(ref) * monthlyPayment
+      : schedule.skip(paidCount(ref)).fold(0.0, (s, r) => s + r.payment + r.extra);
 
-  double get totalAmount => monthlyPayment * totalInstallments;
+  /// Saldo devedor do financiamento depois da parcela de [ref]: quanto custaria quitar, sem os juros futuros.
+  double outstandingAfter(YearMonth ref) {
+    final f = financing;
+    if (f == null) return remainingBalance(ref);
+    if (ref < firstMonth) return f.balanceMonth == firstMonth.add(-1) ? f.balance ?? f.principal : f.principal;
+    return rowAt(ref)?.balance ?? 0;
+  }
+
+  double get totalAmount => financing == null
+      ? monthlyPayment * totalInstallments
+      : schedule.fold(0.0, (s, r) => s + r.payment + r.extra);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -341,6 +395,7 @@ class Debt {
         'notes': notes,
         'dueDay': dueDay,
         'paidMonths': paidMonths.toList(),
+        if (financing != null) 'financing': financing!.toJson(),
       };
 
   factory Debt.fromJson(Map<String, dynamic> j) => Debt(
@@ -354,6 +409,7 @@ class Debt {
         notes: j['notes'] ?? '',
         dueDay: j['dueDay'] ?? 10,
         paidMonths: ((j['paidMonths'] as List?) ?? []).cast<String>().toSet(),
+        financing: j['financing'] == null ? null : Financing.fromJson((j['financing'] as Map).cast<String, dynamic>()),
       );
 }
 

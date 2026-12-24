@@ -123,9 +123,9 @@ extension InstallmentMath on FinanceCalculator {
           kind: InstallmentKind.debt,
           amount: d.actualFor(ym),
           current: n,
-          total: d.totalInstallments,
+          total: d.installmentCount,
           lastMonth: d.lastMonth,
-          remainingAmount: d.monthlyPayment * (d.totalInstallments - n),
+          remainingAmount: d.remainingBalance(ym),
         ),
       );
     }
