@@ -49,11 +49,11 @@ void main() {
 
   testWidgets('app vazio: cada tela diz para que serve e oferece a primeira ação', (tester) async {
     await open(tester);
-    final month = YearMonth.now().label;
+    final month = YearMonth.now().name;
 
     await go(tester, 'Agenda');
     expect(find.text('Nenhuma conta para acompanhar ainda'), findsOneWidget);
-    expect(find.text('Importar fatura'), findsWidgets);
+    expect(find.text('Importar dados'), findsWidgets);
     await tester.tap(find.text('Adicionar conta fixa'));
     await tester.pumpAndSettle();
     expect(find.text('Novo gasto'), findsOneWidget);

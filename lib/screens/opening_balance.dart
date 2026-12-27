@@ -15,7 +15,7 @@ Future<void> editOpeningBalance(BuildContext context, AppState s, YearMonth ym) 
   final prevName = DateFormat('MMMM', 'pt_BR').format(ym.add(-1).firstDay);
   final v = await askMoney(
     context,
-    'Saldo inicial de ${ym.label}',
+    'Saldo inicial de ${ym.name}',
     initial: s.calc.openingBalance(ym),
     allowNegative: true,
     message:

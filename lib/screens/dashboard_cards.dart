@@ -10,8 +10,6 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 
-const variableColor = Color(0xFF8E6BBF);
-
 String _pct0(double ratio) => '${(ratio * 100).round()}%';
 
 /// Opacidade das barras de "orçado" (mais forte no tema escuro para continuar visível).
@@ -45,7 +43,10 @@ class _Legend extends StatelessWidget {
 class _StackedBar extends StatelessWidget {
   final List<(double, Color)> parts;
   final double height;
-  const _StackedBar(this.parts, {this.height = 20});
+
+  /// Um respiro entre as partes.
+  final bool gap;
+  const _StackedBar(this.parts, {this.height = 20, this.gap = false});
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +61,10 @@ class _StackedBar extends StatelessWidget {
               if (p.$1 > 0 && total > 0)
                 Expanded(
                   flex: math.max(1, (p.$1 / total * 1000).round()),
-                  child: Container(color: p.$2),
+                  child: Container(
+                    color: p.$2,
+                    margin: gap && p != parts.lastWhere((x) => x.$1 > 0) ? const EdgeInsets.only(right: 2) : null,
+                  ),
                 ),
             if (total <= 0) Expanded(child: Container(color: Theme.of(context).colorScheme.surfaceContainerHighest)),
           ],
@@ -79,6 +83,7 @@ AxisTitles _moneyAxis() => AxisTitles(
 );
 
 /// Para onde vão as entradas do mês: faixa com fixos, variáveis, dívidas, investimentos e o que sobra.
+/// Fica no destaque verde do Início, por isso usa os tons claros de cada cor nos dois temas.
 class IncomeSplitBar extends StatelessWidget {
   final MonthSummary summary;
   const IncomeSplitBar({super.key, required this.summary});
@@ -90,37 +95,62 @@ class IncomeSplitBar extends StatelessWidget {
     final committed = m.totalExpected;
     final free = m.inflow - committed;
     final base = math.max(m.inflow, committed);
+    Color light(Color c) => c.inkFor(Brightness.dark);
     final parts = <(String, double, Color)>[
-      ('Fixos', m.fixed.expected, brandColor),
-      ('Variáveis', m.variable.expected, variableColor),
-      ('Dívidas', m.debtPlanned, debtColor),
-      ('Investimentos', math.max(m.investPlanned, m.investActual), investColor),
-      if (free > 0) ('Livre', free, incomeColor),
+      ('Fixos', m.fixed.expected, const Color(0xFF5DBD9D)),
+      ('Variáveis', m.variable.expected, light(variableColor)),
+      ('Dívidas', m.debtPlanned, light(debtColor)),
+      ('Investimentos', math.max(m.investPlanned, m.investActual), light(investColor)),
+      if (free > 0) ('Sobra', free, const Color(0xFFDDF3E8)),
     ];
+    const soft = Color(0xFFCFE3DB);
+    final small = t.bodySmall?.copyWith(color: soft);
+    final strong = t.bodySmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: Text('Para onde vão as entradas do mês', style: t.bodySmall)),
-            Text(brl(m.inflow), style: t.bodySmall),
+            Expanded(child: Text('Para onde vão as entradas do mês', style: small)),
+            Text(brl(m.inflow), style: strong),
           ],
         ),
         const SizedBox(height: 8),
-        _StackedBar([for (final p in parts) (p.$2, p.$3)], height: 14),
-        const SizedBox(height: 8),
+        _StackedBar([for (final p in parts) (p.$2, p.$3)], height: 12, gap: true),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 16,
           runSpacing: 4,
           children: [
-            for (final p in parts)
-              if (p.$2 > 0) _Legend(p.$3, '${p.$1} ${base > 0 ? _pct0(p.$2 / base) : ''}'),
+            for (final (label, v, color) in parts)
+              if (v > 0)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 6),
+                    Text.rich(
+                      TextSpan(
+                        text: '$label ',
+                        children: [TextSpan(text: base > 0 ? _pct0(v / base) : '', style: strong)],
+                      ),
+                      style: small,
+                    ),
+                  ],
+                ),
           ],
         ),
         if (free < 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('As saídas previstas passam as entradas do mês.', style: t.bodySmall?.copyWith(color: expenseColor)),
+            child: Text(
+              'As saídas previstas passam as entradas do mês.',
+              style: t.bodySmall?.copyWith(color: const Color(0xFFFFCFCB), fontWeight: FontWeight.w600),
+            ),
           ),
       ],
     );
@@ -239,7 +269,7 @@ class _MiniStat extends StatelessWidget {
           Text(label, style: t.bodySmall),
           Text(
             value,
-            style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color),
+            style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color?.ink(context)),
           ),
         ],
       ),
@@ -339,7 +369,7 @@ class _InstallmentRow extends StatelessWidget {
               children: [
                 Text(
                   last ? 'Última' : item.lastMonth.shortLabel,
-                  style: t.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: last ? incomeColor : null),
+                  style: t.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: last ? incomeColor.ink(context) : null),
                 ),
                 Text('${item.current}/${item.total}', style: t.labelSmall),
               ],
@@ -484,7 +514,7 @@ class _CategoryBudgetCardState extends State<CategoryBudgetCard> {
               if (overs.isNotEmpty)
                 Text.rich(
                   TextSpan(
-                    style: const TextStyle(color: expenseColor),
+                    style: TextStyle(color: expenseColor.ink(context)),
                     children: [
                       const TextSpan(text: 'Mais estourada: '),
                       TextSpan(
@@ -496,7 +526,7 @@ class _CategoryBudgetCardState extends State<CategoryBudgetCard> {
                   ),
                 )
               else
-                const Text('Nenhuma categoria acima do orçado.', style: TextStyle(color: incomeColor)),
+                Text('Nenhuma categoria acima do orçado.', style: TextStyle(color: incomeColor.ink(context))),
             ],
           ),
           const SizedBox(height: 12),
@@ -537,49 +567,70 @@ class _BudgetRow extends StatelessWidget {
         ? '${brl(i.actual)} de ${brl(i.budget)}'
         : brl(i.actual);
 
+    final dot = Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: i.color, shape: BoxShape.circle),
+    );
+    final bar = LayoutBuilder(
+      builder: (context, c) => Align(
+        alignment: Alignment.centerLeft,
+        child: SizedBox(width: math.max(4, c.maxWidth * share), child: _StackedBar(parts, height: 14)),
+      ),
+    );
+    final statusText = Text(
+      status,
+      textAlign: TextAlign.right,
+      style: t.bodySmall?.copyWith(
+        color: i.over > 0.005 ? expenseColor.ink(context) : null,
+        fontWeight: i.over > 0.005 ? FontWeight.w600 : null,
+      ),
+    );
+    final percent = SizedBox(
+      width: 44,
+      child: Text(
+        _pct0(i.expected / total),
+        textAlign: TextAlign.right,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    );
+
     return Tooltip(
       message: '${i.name}\nOrçado ${brl(i.budget)} · ${i.higherIsBetter ? 'Aportado' : 'Gasto'} ${brl(i.actual)}',
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(color: i.color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(width: 170, child: Text(i.name, overflow: TextOverflow.ellipsis)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, c) => Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(width: math.max(4, c.maxWidth * share), child: _StackedBar(parts, height: 14)),
+        child: LayoutBuilder(
+          builder: (context, c) => c.maxWidth >= 520
+              ? Row(
+                  children: [
+                    dot,
+                    const SizedBox(width: 8),
+                    SizedBox(width: 150, child: Text(i.name, overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 8),
+                    Expanded(child: bar),
+                    const SizedBox(width: 10),
+                    SizedBox(width: 176, child: statusText),
+                    percent,
+                  ],
+                )
+              // Sem largura, a barra desce para a segunda linha.
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        dot,
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(i.name, overflow: TextOverflow.ellipsis)),
+                        const SizedBox(width: 8),
+                        statusText,
+                        percent,
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    bar,
+                  ],
                 ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 190,
-              child: Text(
-                status,
-                textAlign: TextAlign.right,
-                style: t.bodySmall?.copyWith(
-                  color: i.over > 0.005 ? expenseColor : null,
-                  fontWeight: i.over > 0.005 ? FontWeight.w600 : null,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 44,
-              child: Text(
-                _pct0(i.expected / total),
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
         ),
       ),
     );

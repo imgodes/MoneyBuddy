@@ -35,6 +35,9 @@ class ImportCandidate {
   /// Gasto do app que corresponde a este item ([ImportStatus.duplicate] ou [ImportStatus.existing]).
   final Expense? match;
 
+  /// Categoria do gasto novo, escolhida na revisão (começa na sugestão do histórico). Null = "Sem categoria".
+  Category? category;
+
   ImportCandidate({
     required this.item,
     required this.key,
@@ -44,7 +47,11 @@ class ImportCandidate {
     this.plan,
     this.linkToPlan = false,
     this.match,
+    this.category,
   });
+
+  /// Como o gasto vai se chamar no app.
+  String get description => item.isInstallment ? item.baseDescription : item.description;
 
   bool get linksPlan => plan != null && linkToPlan;
 
@@ -281,7 +288,7 @@ List<Expense> buildExpenses({
   ];
 }
 
-/// Gasto variável "Sem categoria" correspondente a um item da fatura.
+/// Gasto correspondente a um item da fatura, na categoria escolhida na revisão (ou "Sem categoria").
 Expense expenseFromCandidate(
   ImportCandidate c, {
   required String? cardId,
@@ -292,9 +299,9 @@ Expense expenseFromCandidate(
   final it = c.item;
   return Expense(
     id: newId(),
-    description: it.isInstallment ? it.baseDescription : it.description,
-    group: ExpenseGroup.variable,
-    categoryId: Expense.uncategorized,
+    description: c.description,
+    group: c.category?.group ?? ExpenseGroup.variable,
+    categoryId: c.category?.id ?? Expense.uncategorized,
     amount: it.amount,
     date: it.date,
     cardId: cardId,

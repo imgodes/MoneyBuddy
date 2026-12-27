@@ -7,30 +7,170 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
 
-/// Seletor "< Dezembro 2026 >" ligado ao mês global.
+/// Seletor "< Dezembro de 2026 >" ligado ao mês global. Clicar no mês abre a escolha; fora do mês de hoje,
+/// "voltar para hoje" aparece embaixo.
 class MonthSelector extends StatelessWidget {
   const MonthSelector({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
     final isCurrent = s.selectedMonth == YearMonth.now();
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => s.shiftMonth(-1), tooltip: 'Mês anterior'),
-      InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: isCurrent ? null : () => s.setMonth(YearMonth.now()),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(s.selectedMonth.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+    Widget arrow(IconData icon, int delta, String tip) => IconButton(
+      icon: Icon(icon, size: 20),
+      visualDensity: VisualDensity.compact,
+      onPressed: () => s.shiftMonth(delta),
+      tooltip: tip,
+    );
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          arrow(Icons.chevron_left, -1, 'Mês anterior'),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Tooltip(
+              message: 'Escolher o mês',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () async {
+                  final m = await pickMonth(context, s.selectedMonth);
+                  if (m != null) s.setMonth(m);
+                },
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(8, isCurrent ? 10 : 4, 8, isCurrent ? 10 : 0),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.calendar_today_outlined, size: 16, color: scheme.primary),
+                    const SizedBox(width: 8),
+                    Text(s.selectedMonth.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  ]),
+                ),
+              ),
+            ),
             if (!isCurrent)
-              Text('voltar para hoje', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary)),
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => s.setMonth(YearMonth.now()),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                  child: Text('voltar para hoje', style: TextStyle(fontSize: 12, color: scheme.primary)),
+                ),
+              ),
           ]),
+          arrow(Icons.chevron_right, 1, 'Próximo mês'),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Etiqueta de status: fundo suave da cor, texto no tom legível e, de preferência, um ícone.
+class Pill extends StatelessWidget {
+  final String text;
+  final Color color;
+  final IconData? icon;
+  const Pill(this.text, {super.key, required this.color, this.icon});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(color: color.soft(context), borderRadius: BorderRadius.circular(999)),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      if (icon != null) ...[Icon(icon, size: 14, color: color.ink(context)), const SizedBox(width: 6)],
+      Flexible(
+        child: Text(
+          text,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color.ink(context), fontWeight: FontWeight.w600),
         ),
       ),
-      IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => s.shiftMonth(1), tooltip: 'Próximo mês'),
-    ]);
+    ]),
+  );
+}
+
+/// Ícone num quadrado (ou círculo) com o fundo suave da cor.
+class IconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final double size;
+  final bool round;
+  const IconBadge(this.icon, {super.key, required this.color, this.size = 40, this.round = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: color.soft(context),
+      borderRadius: BorderRadius.circular(round ? size / 2 : size * 0.3),
+    ),
+    child: Icon(icon, size: size * 0.5, color: color.ink(context)),
+  );
+}
+
+/// Número de destaque no topo de uma tela: ícone, rótulo, valor e uma linha de detalhe.
+class SummaryCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final double value;
+  final String note;
+
+  /// Parte da linha de detalhe que pede atenção, na cor [highlightColor] (padrão: [color]).
+  final String? highlight;
+  final Color? highlightColor;
+  const SummaryCard({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    required this.note,
+    this.highlight,
+    this.highlightColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          IconBadge(icon, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: t.bodySmall?.copyWith(color: muted, fontWeight: FontWeight.w600)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(brl(value), style: t.headlineSmall?.copyWith(fontSize: 23, fontWeight: FontWeight.w700)),
+              ),
+              Text.rich(
+                TextSpan(
+                  text: highlight == null || note.isEmpty ? note : '$note · ',
+                  children: [
+                    if (highlight != null)
+                      TextSpan(
+                        text: highlight,
+                        style: TextStyle(color: (highlightColor ?? color).ink(context), fontWeight: FontWeight.w600),
+                      ),
+                  ],
+                ),
+                style: t.bodySmall?.copyWith(color: muted),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 }
 
@@ -82,11 +222,19 @@ class _InfoTipState extends State<InfoTip> {
 
 class SectionCard extends StatelessWidget {
   final String? title;
+  final String? subtitle;
   final Widget? trailing;
   final Widget child;
   final EdgeInsetsGeometry padding;
 
-  const SectionCard({super.key, this.title, this.trailing, required this.child, this.padding = const EdgeInsets.all(16)});
+  const SectionCard({
+    super.key,
+    this.title,
+    this.subtitle,
+    this.trailing,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +244,19 @@ class SectionCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title != null) ...[
             Row(children: [
-              Expanded(child: Text(title!, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title!, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                ]),
+              ),
               ?trailing,
             ]),
             const SizedBox(height: 12),
@@ -141,7 +301,7 @@ class StatTile extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 6)],
+              if (icon != null) ...[Icon(icon, size: 16, color: color?.ink(context)), const SizedBox(width: 6)],
               Expanded(child: Text(label, style: t.bodySmall, overflow: TextOverflow.ellipsis)),
               if (onTap != null) Icon(actionIcon, size: 14, color: t.bodySmall?.color),
             ]),
@@ -149,7 +309,7 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(brl(value), style: t.titleLarge?.copyWith(color: color, fontWeight: FontWeight.w600)),
+              child: Text(brl(value), style: t.titleLarge?.copyWith(color: color?.ink(context), fontWeight: FontWeight.w600)),
             ),
             const SizedBox(height: 2),
             // Espaço de duas linhas sempre reservado, para os tiles do grid terem a mesma altura.
@@ -160,7 +320,7 @@ class StatTile extends StatelessWidget {
                   subtitle!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: t.bodySmall?.copyWith(color: t.bodySmall?.color?.withValues(alpha: 0.7)),
+                  style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
             ]),
           ]),
@@ -256,13 +416,13 @@ class BudgetBar extends StatelessWidget {
               if (budget > 0)
                 TextSpan(
                   text: over ? '  (estourou ${brl(actual - budget)})' : '  (restam ${brl(budget - actual)})',
-                  style: TextStyle(color: over ? expenseColor : null),
+                  style: TextStyle(color: over ? expenseColor.ink(context) : null),
                 ),
             ]),
             style: t,
           ),
         ),
-        Text(budget > 0 ? 'Orçado: ${brl(budget)}' : 'Sem orçamento', style: t?.copyWith(color: brandColor)),
+        Text(budget > 0 ? 'Orçado: ${brl(budget)}' : 'Sem orçamento', style: t?.copyWith(color: brandColor.ink(context))),
       ]),
     ]);
   }
@@ -423,6 +583,39 @@ Future<double?> askMoney(BuildContext context, String title,
   );
 }
 
+/// Margem das telas: menor na janela estreita, para sobrar lugar para o conteúdo. Embaixo, com a barra de
+/// navegação (menos de 900 px), sobra espaço para o botão flutuante não cobrir o último item.
+EdgeInsets pagePadding(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width;
+  final side = width < 600 ? 16.0 : 24.0;
+  return EdgeInsets.fromLTRB(side, 4, side, width < 900 ? 96 : 32);
+}
+
+/// Diálogo simples para digitar uma porcentagem. Recebe e devolve como fração (0.045 = 4,5%).
+Future<double?> askPercent(BuildContext context, String title, {double? initial, double max = 100}) {
+  final ctrl = TextEditingController(text: initial == null ? '' : percentInput(initial));
+  final key = GlobalKey<FormState>();
+  return showDialog<double>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Form(
+        key: key,
+        child: PercentField(controller: ctrl, label: 'Taxa por ano', max: max),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: () {
+            if (key.currentState!.validate()) Navigator.pop(c, PercentField.ratioOf(ctrl));
+          },
+          child: const Text('Salvar'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Abre um formulário como bottom sheet (mobile) ou diálogo (telas largas).
 Future<T?> showFormSheet<T>(BuildContext context, Widget child) {
   final wide = MediaQuery.sizeOf(context).width > 700;
@@ -566,7 +759,7 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (title == null) {
-      final c = scheme.outline;
+      final c = scheme.onSurfaceVariant;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
         child: Column(children: [
@@ -578,7 +771,7 @@ class EmptyState extends StatelessWidget {
       );
     }
     final t = Theme.of(context).textTheme;
-    final ink = tint ?? scheme.primary;
+    final ink = (tint ?? scheme.primary).ink(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       child: Center(

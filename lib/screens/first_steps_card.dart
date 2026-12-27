@@ -24,13 +24,6 @@ class FirstStepsCard extends StatelessWidget {
   final VoidCallback onEditCash;
   const FirstStepsCard({super.key, required this.onNavigate, required this.onEditCash});
 
-  Future<void> _openImport(BuildContext context) async {
-    final msg = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const ImportScreen()));
-    if (!context.mounted || msg == null) return;
-    onNavigate(2);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
-
   void _openSettings(BuildContext context, int section) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(initialSection: section)));
 
@@ -38,7 +31,7 @@ class FirstStepsCard extends StatelessWidget {
     'saldo' => onEditCash(),
     'renda' || 'fixas' => onNavigate(2),
     'cartoes' => _openSettings(context, 1),
-    'fatura' => _openImport(context),
+    'fatura' => openImport(context),
     _ => _openSettings(context, 0),
   };
 
@@ -159,7 +152,7 @@ class FirstStepsCard extends StatelessWidget {
                   decoration: BoxDecoration(color: incomeColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
                   child: Row(
                     children: [
-                      const Icon(Icons.celebration, color: incomeColor),
+                      Icon(Icons.celebration, color: incomeColor.ink(context)),
                       const SizedBox(width: 12),
                       const Expanded(child: Text('Tudo certo! Seu mês está completo. Ao fechar, esta lista não volta.')),
                       FilledButton(

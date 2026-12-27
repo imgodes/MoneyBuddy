@@ -8,7 +8,6 @@ import '../logic/scenario.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import 'investment_projection.dart';
-import 'scenario_tab.dart';
 import 'simulator_screen.dart';
 
 /// Receita, gastos, investimentos e sobras de cada mês (sem acumular), já com os ajustes ligados
@@ -32,8 +31,8 @@ class MonthlyFlowChart extends StatelessWidget {
     String amount(ProjectionRow r) => r.net < -0.005 ? 'faltam ${brl(-r.net)}' : 'sobram ${brl(r.net)}';
     final summary = best.net - worst.net < 0.01
         ? 'Todos os meses ficam iguais: ${amount(best)}.'
-        : 'Mês com mais folga: ${monthYearLabel(best.month)}, ${amount(best)}. '
-              'Mais apertado: ${monthYearLabel(worst.month)}, ${amount(worst)}.';
+        : 'Mês com mais folga: ${best.month.name}, ${amount(best)}. '
+              'Mais apertado: ${worst.month.name}, ${amount(worst)}.';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

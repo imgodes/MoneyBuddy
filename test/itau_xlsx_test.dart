@@ -422,8 +422,8 @@ void main() {
     expect(manual.importKey, isNotNull);
     expect(manual.categoryId, 'mercado');
     expect(s.data.expenses.any((e) => e.id == 'old'), isFalse);
-    expect(result, contains('1 já estava(m) lançado(s)'));
-    expect(result, contains('1 excluído(s)'));
+    expect(result, contains('1 já estava no app'));
+    expect(result, contains('1 excluído por não estar mais na fatura'));
     await tester.pump(const Duration(seconds: 5));
   });
 

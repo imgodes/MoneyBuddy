@@ -101,7 +101,7 @@ void main() {
 
     await tester.tap(find.text('Informar saldos'));
     await tester.pumpAndSettle();
-    expect(find.text('Saldos no fim de ${ym.label}'), findsOneWidget);
+    expect(find.text('Saldos no fim de ${ym.name}'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextFormField, 'Reserva'), '12000');
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();

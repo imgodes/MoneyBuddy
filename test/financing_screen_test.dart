@@ -102,7 +102,10 @@ void main() {
   testWidgets('cartão mostra saldo devedor, juros da parcela e a tabela no mês', (tester) async {
     final s = await state([home()]);
     await open(tester, s, const DebtsScreen());
-    expect(find.text('R\$ 193.333,33'), findsOneWidget);
+    expect(find.text('R\$ 193.333,33'), findsNWidgets(2)); // cartão e resumo
+    expect(find.text('Falta pagar'), findsOneWidget);
+    expect(find.text('Parcelas que faltam, com juros'), findsOneWidget);
+    expect(find.text('Saldo devedor'), findsOneWidget);
     expect(find.text('saldo devedor'), findsOneWidget);
     expect(find.textContaining('SAC, 11,5% a.a.'), findsOneWidget);
     expect(find.text('Desta parcela, R\$ 1.766,81 são juros e R\$ 555,56 abatem a dívida'), findsOneWidget);

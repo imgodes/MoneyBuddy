@@ -115,9 +115,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fone de ouvido'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('2 selecionado(s)'), findsOneWidget);
+    expect(find.textContaining('2 selecionados'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Excluir'));
     await tester.pumpAndSettle();
     expect(find.text('Excluir 2 lançamentos?'), findsOneWidget);
     expect(find.textContaining('todas as parcelas saem'), findsOneWidget);
@@ -154,11 +154,44 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Selecionar todos de Lazer'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('2 selecionado(s)'), findsOneWidget);
+    expect(find.textContaining('2 selecionados'), findsOneWidget);
 
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.text('Selecionar'), findsOneWidget);
     expect(s.data.expenses.length, 3);
+  });
+
+  testWidgets('muda a categoria de vários de uma vez e desfaz', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = await state();
+    s.upsertCategory(Category(id: 'destino', name: 'Destino', group: ExpenseGroup.variable, color: 0));
+    final before = {for (final e in s.data.expenses) e.id: e.categoryId};
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: s,
+      child: const MaterialApp(home: Scaffold(body: EntriesScreen())),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gastos variáveis'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selecionar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('LOJA IMPORTADA'));
+    await tester.ensureVisible(find.text('Fone de ouvido'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fone de ouvido'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mudar categoria'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Destino').last);
+    await tester.pumpAndSettle();
+    expect(s.data.expenses.where((e) => e.categoryId == 'destino'), hasLength(2));
+    expect(find.text('2 lançamentos foram para Destino'), findsOneWidget);
+    await tester.tap(find.text('Desfazer'));
+    await tester.pumpAndSettle();
+    expect({for (final e in s.data.expenses) e.id: e.categoryId}, before);
+    await tester.pump(const Duration(seconds: 1));
   });
 }

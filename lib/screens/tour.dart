@@ -37,8 +37,7 @@ final tours = <(String, List<TourStep>)>[
       TourStep(
         TourKeys.homeFree,
         'Quanto dá para gastar',
-        'É o que sobra até o fim do mês depois de pagar o previsto e guardar a meta de investimentos. '
-            'O valor por dia ajuda a dosar.',
+        'É o que sobra até o fim do mês depois de pagar o previsto e guardar a meta de investimentos.',
       ),
       TourStep(
         TourKeys.homeFlow,
@@ -48,7 +47,7 @@ final tours = <(String, List<TourStep>)>[
       TourStep(
         TourKeys.homeNeeds,
         'O que precisa de você',
-        'Contas vencendo ou atrasadas e lançamentos sem categoria. Resolva daqui mesmo, com Paguei.',
+        'Contas vencidas ou da semana e gastos sem categoria. Resolva daqui mesmo, com Já paguei.',
       ),
     ],
   ),
@@ -57,19 +56,20 @@ final tours = <(String, List<TourStep>)>[
     [
       TourStep(
         TourKeys.agendaSummary,
-        'O mês em quatro números',
-        'O que está atrasado, o que falta pagar, o que já foi pago e o que vai entrar. '
+        'O mês em três números',
+        'O que falta pagar (com a parte vencida em vermelho), o que já foi pago e o que vai entrar. '
             'Os números mudam conforme você marca as contas.',
       ),
       TourStep(
         TourKeys.agendaFilters,
         'Escolha o que ver',
-        'Pendentes mostra só o que falta resolver. Tudo inclui o que já foi pago e as receitas que vão entrar.',
+        'Pendentes mostra só o que falta resolver e Concluídos, o que já foi pago ou recebido. '
+            'Em Tipo, veja só faturas, dívidas, contas ou recebimentos.',
       ),
       TourStep(
         TourKeys.agendaCalendar,
-        'O mês num relance',
-        'Cada ponto é uma conta ou receita. Toque num dia para ver só o que vence nele.',
+        'O mês, dia a dia',
+        'Cada ícone mostra a situação das contas do dia. Toque num dia para ver só o que vence nele.',
       ),
     ],
   ),

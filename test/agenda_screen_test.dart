@@ -73,42 +73,42 @@ void main() {
     final aluguel = s.data.expenses.first;
     await open(tester, s, const Size(1400, 1100));
 
-    expect(find.text('Agenda de contas'), findsOneWidget);
-    expect(find.text('Ordenada pelo que precisa de atenção primeiro'), findsOneWidget);
+    expect(find.text('A pagar em aberto'), findsOneWidget);
+    expect(find.text('Já pagas neste mês'), findsOneWidget);
     expect(find.textContaining('Hoje, '), findsOneWidget);
-    expect(find.text('Vence hoje'), findsOneWidget);
+    expect(find.text('VENCEM HOJE'), findsOneWidget);
     expect(find.text('A receber'), findsWidgets); // tile do resumo e grupo
-    expect(find.text('Receber'), findsOneWidget);
+    expect(find.text('Já recebi'), findsOneWidget);
 
     // Pagar: some de "Pendentes" e o aviso permite desfazer.
-    await tester.tap(find.text('Pagar'));
+    await tester.tap(find.text('Já paguei'));
     await tester.pumpAndSettle();
     expect(aluguel.paidMonths, contains(ym.key));
-    expect(find.text('Pagar'), findsNothing);
+    expect(find.text('Já paguei'), findsNothing);
     expect(find.text('Pago: Aluguel'), findsOneWidget);
     await tester.tap(find.widgetWithText(SnackBarAction, 'Desfazer'));
     await tester.pumpAndSettle();
     expect(aluguel.paidMonths, isNot(contains(ym.key)));
-    expect(find.text('Pagar'), findsOneWidget);
+    expect(find.text('Já paguei'), findsOneWidget);
 
-    // Em "Tudo", o que já foi pago aparece em "Pago e recebido" com "Desfazer".
-    await tester.tap(find.text('Pagar'));
+    // Em "Tudo", o que já foi pago aparece em "Pagas e recebidas" com "Desfazer".
+    await tester.tap(find.text('Já paguei'));
     await tester.pumpAndSettle();
     // O aviso com "Desfazer" some sozinho, sem precisar clicar.
     expect(find.text('Pago: Aluguel'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('Pago: Aluguel'), findsNothing);
-    await tester.tap(find.text('Tudo'));
+    await tester.tap(find.textContaining('Tudo '));
     await tester.pumpAndSettle();
-    expect(find.text('Pago e recebido'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Desfazer'));
+    expect(find.text('PAGAS E RECEBIDAS'), findsOneWidget);
+    await tester.tap(find.text('Desfazer').last);
     await tester.pumpAndSettle();
     expect(aluguel.paidMonths, isNot(contains(ym.key)));
-    expect(find.text('Pago e recebido'), findsNothing);
+    expect(find.text('PAGAS E RECEBIDAS'), findsNothing);
 
     // Tocar no dia do calendário filtra a lista; o chip volta para o mês todo.
-    await tester.tap(find.byTooltip('Ver só o dia ${today.day}'));
+    await tester.tap(find.byTooltip(RegExp('^Dia ${today.day}: ')));
     await tester.pumpAndSettle();
     expect(find.text('Só o dia ${today.day}'), findsOneWidget);
     expect(find.text('Aluguel'), findsOneWidget);
@@ -141,7 +141,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Pagar'), findsNothing);
+    expect(find.text('Já paguei'), findsNothing);
     await tester.tap(find.byTooltip('Marcar como pago'));
     await tester.pumpAndSettle();
     expect(s.data.expenses.first.paidMonths, contains(YearMonth.now().key));

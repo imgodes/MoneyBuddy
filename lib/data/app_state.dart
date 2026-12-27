@@ -259,7 +259,7 @@ class AppState extends ChangeNotifier {
   /// dados já mudaram depois disso (aí não desfaz, para não perder a outra alteração).
   bool Function() deleteExpenses(Iterable<String> ids) {
     final ids0 = ids.toSet();
-    final snapshot = jsonEncode(data.toJson());
+    final undo = _snapshot();
     for (final p in data.plans.where((p) => ids0.contains(p.expenseId))) {
       _removeWithdrawals(p);
       p
@@ -270,12 +270,21 @@ class AppState extends ChangeNotifier {
     }
     data.expenses.removeWhere((e) => ids0.contains(e.id));
     _changed();
-    final rev = _revision;
+    return undo();
+  }
+
+  /// Guarda os dados de agora. Chame o resultado depois da alteração (e do [_changed]) para ter a função
+  /// que desfaz: ela devolve false, sem desfazer, se os dados já mudaram de novo.
+  bool Function() Function() _snapshot() {
+    final before = jsonEncode(data.toJson());
     return () {
-      if (_revision != rev) return false;
-      data = AppData.fromJson(jsonDecode(snapshot) as Map<String, dynamic>);
-      _changed();
-      return true;
+      final rev = _revision;
+      return () {
+        if (_revision != rev) return false;
+        data = AppData.fromJson(jsonDecode(before) as Map<String, dynamic>);
+        _changed();
+        return true;
+      };
     };
   }
 
@@ -460,6 +469,37 @@ class AppState extends ChangeNotifier {
     _ensurePlanCategory();
     if (!p.bought) _syncSavings(p);
     _changed();
+  }
+
+  /// Troca a forma de pagar de um plano ainda não comprado ("Usar esta opção"). Com caixinha e sem uma
+  /// ligada, cria a caixinha do plano; sem caixinha, a atual fica em Investimentos com o que já tem e
+  /// deixa de ter aporte planejado, como a comparação supõe.
+  ///
+  /// Retorna a função que desfaz (veja [deleteExpenses]).
+  bool Function() applyPlanOption(PurchasePlan p, {required int installments, required bool useSavings}) {
+    assert(!p.bought);
+    final undo = _snapshot();
+    p.installments = math.max(1, installments);
+    final inv = FinanceCalculator(data).savingsOf(p);
+    if (useSavings && inv == null) {
+      final created = Investment(
+        id: newId(),
+        name: 'Caixinha ${p.name}',
+        type: investmentTypes.first,
+        expectedAnnualRate: defaultSavingsRate,
+        startMonth: YearMonth.now(),
+      );
+      data.investments.add(created);
+      p.savingsId = created.id;
+    } else if (!useSavings) {
+      p.savingsId = null;
+      inv
+        ?..plannedMonthlyContribution = 0
+        ..plannedUntil = null;
+    }
+    _syncSavings(p);
+    _changed();
+    return undo();
   }
 
   void _syncSavings(PurchasePlan p) {
@@ -656,12 +696,20 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------- Backup ----------
-  String exportJson() => const JsonEncoder.withIndent('  ').convert(data.toJson());
+  /// Os dados em texto. [at] é a data do backup, que vai junto para aparecer ao restaurar.
+  String exportJson({DateTime? at}) {
+    final json = data.toJson();
+    if (at != null) (json['settings'] as Map<String, dynamic>)['lastBackup'] = at.toIso8601String();
+    return const JsonEncoder.withIndent('  ').convert(json);
+  }
 
-  void importJson(String raw) {
+  /// Troca todos os dados pelos do backup. Retorna a função que desfaz (veja [deleteExpenses]).
+  bool Function() importJson(String raw) {
+    final undo = _snapshot();
     data = AppData.fromJson(jsonDecode(raw));
     onboarding = false;
     _changed();
+    return undo();
   }
 
   /// Apaga tudo e volta ao começo, com o assistente inicial.

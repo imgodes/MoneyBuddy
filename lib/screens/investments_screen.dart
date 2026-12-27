@@ -34,11 +34,11 @@ class InvestmentsScreen extends StatelessWidget {
 
     if (list.isEmpty) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: pagePadding(context),
         children: [
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
+              constraints: const BoxConstraints(maxWidth: 1200),
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -67,26 +67,24 @@ class InvestmentsScreen extends StatelessWidget {
     final wealth = KeyedSubtree(key: TourKeys.investWealth, child: _WealthCard(perf: perf, ym: ym));
     final deposits = KeyedSubtree(key: TourKeys.investDeposits, child: _DepositsCard(ym: ym));
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: pagePadding(context),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LayoutBuilder(
                   builder: (context, c) {
                     if (c.maxWidth < 860) return Column(children: [wealth, const SizedBox(height: 12), deposits]);
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(flex: 3, child: wealth),
-                          const SizedBox(width: 12),
-                          Expanded(flex: 2, child: deposits),
-                        ],
-                      ),
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: wealth),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 2, child: deposits),
+                      ],
                     );
                   },
                 ),
@@ -150,7 +148,7 @@ class _WealthCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.account_balance_outlined, size: 18, color: investColor),
+                Icon(Icons.account_balance_outlined, size: 18, color: investColor.ink(context)),
                 const SizedBox(width: 8),
                 Text(
                   'Patrimônio investido',
@@ -169,7 +167,7 @@ class _WealthCard extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
                     gain >= 0 ? '+${brl(gain)} de rendimento' : '${brl(gain)} de perda',
-                    style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: gain >= 0 ? incomeColor : expenseColor),
+                    style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: gain >= 0 ? incomeColor.ink(context) : expenseColor.ink(context)),
                   ),
                 ),
               ],
@@ -179,7 +177,7 @@ class _WealthCard extends StatelessWidget {
               invested > 0
                   ? 'Você aportou ${brl(invested)}. O dinheiro já ${gain >= 0 ? 'rendeu' : 'perdeu'} '
                         '${pct((gain / invested).abs())} sobre isso.'
-                  : 'Nenhum aporte registrado até ${ym.label}.',
+                  : 'Nenhum aporte registrado até ${ym.name}.',
               style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
             if (colored.isNotEmpty) ...[
@@ -300,12 +298,12 @@ class _DepositsCard extends StatelessWidget {
                 decoration: BoxDecoration(color: incomeColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
                 child: Row(
                   children: [
-                    const Icon(Icons.check_circle, size: 18, color: incomeColor),
+                    Icon(Icons.check_circle, size: 18, color: incomeColor.ink(context)),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Meta do mês batida',
-                        style: t.bodyMedium?.copyWith(color: incomeColor, fontWeight: FontWeight.w600),
+                        style: t.bodyMedium?.copyWith(color: incomeColor.ink(context), fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -500,12 +498,12 @@ class _InvestmentRow extends StatelessWidget {
     Widget line(IconData icon, Color color, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 16, color: color),
+        Icon(icon, size: 16, color: color.ink(context)),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
             text,
-            style: t.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w500),
+            style: t.bodyMedium?.copyWith(color: color.ink(context), fontWeight: FontWeight.w500),
           ),
         ),
       ],
@@ -526,7 +524,7 @@ class _InvestmentRow extends StatelessWidget {
     final gainColor = perf.gain >= 0 ? incomeColor : expenseColor;
     final gain = Text(
       '${perf.gain >= 0 ? '+' : ''}${brl(perf.gain)} · ${pct(perf.gainPct)}',
-      style: t.bodyMedium?.copyWith(color: gainColor, fontWeight: FontWeight.w500),
+      style: t.bodyMedium?.copyWith(color: gainColor.ink(context), fontWeight: FontWeight.w500),
       textAlign: TextAlign.right,
     );
 
@@ -596,7 +594,7 @@ Future<void> informBalances(BuildContext context, YearMonth ym) async {
   final saved = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: Text('Saldos no fim de ${ym.label}'),
+      title: Text('Saldos no fim de ${ym.name}'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -656,7 +654,7 @@ class _SimulatorLinks extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(color: investColor.withValues(alpha: 0.15), shape: BoxShape.circle),
-                child: Icon(icon, color: investColor),
+                child: Icon(icon, color: investColor.ink(context)),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -755,7 +753,7 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
                 ),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final v = await askMoney(context, 'Saldo no fim de ${ym.label}',
+                    final v = await askMoney(context, 'Saldo no fim de ${ym.name}',
                         initial: inv.balances[ym.key] ?? p.currentValue, message: 'Valor que aparece no extrato/corretora.');
                     if (v != null) s.setBalance(inv, ym, v);
                   },
@@ -765,7 +763,7 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
               ]),
               const SizedBox(height: 16),
               SectionCard(
-                title: 'Aportes de ${ym.label}',
+                title: 'Aportes de ${ym.name}',
                 trailing: Text(brl(inv.contributions[ym.key] ?? 0), style: const TextStyle(fontWeight: FontWeight.w600)),
                 child: _MonthDeposits(investmentId: inv.id, month: ym),
               ),
@@ -779,7 +777,7 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 4),
-                  Text(brl(future), style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: investColor, fontWeight: FontWeight.w700)),
+                  Text(brl(future), style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: investColor.ink(context), fontWeight: FontWeight.w700)),
                   Text('Aportado: ${brl(futureInvested)} · Juros: ${brl(future - futureInvested)}'),
                   Text('Em valores de hoje (inflação ${pct(s.data.settings.inflationRate)} a.a.): ${brl(realFuture)}',
                       style: Theme.of(context).textTheme.bodySmall),
@@ -833,10 +831,10 @@ class _InvestmentDetailScreenState extends State<InvestmentDetailScreen> {
       ),
       DataCell(Text(w == null ? '—' : brl(w))),
       DataCell(Text(b == null ? '—' : brl(b)), showEditIcon: true, onTap: () async {
-        final v = await askMoney(context, 'Saldo no fim de ${m.label}', initial: b);
+        final v = await askMoney(context, 'Saldo no fim de ${m.name}', initial: b);
         if (v != null) s.setBalance(inv, m, v);
       }),
-      DataCell(Text(y == null ? '—' : brl(y), style: TextStyle(color: y == null ? null : (y >= 0 ? incomeColor : expenseColor)))),
+      DataCell(Text(y == null ? '—' : brl(y), style: TextStyle(color: y == null ? null : (y >= 0 ? incomeColor.ink(context) : expenseColor.ink(context))))),
       DataCell(Text(yp == null ? '—' : pct(yp))),
     ]);
   }
@@ -858,13 +856,13 @@ class _MonthDeposits extends StatelessWidget {
       if (list.isEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: Text('Nenhum aporte em ${month.label}.', style: Theme.of(context).textTheme.bodySmall),
+          child: Text('Nenhum aporte em ${month.name}.', style: Theme.of(context).textTheme.bodySmall),
         ),
       for (final d in list)
         ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.add_card, color: investColor, size: 20),
+          leading: Icon(Icons.add_card, color: investColor.ink(context), size: 20),
           title: Text(brl(d.amount), style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(dateBr(d.date)),
           onTap: () => editDeposit(context, inv, month, deposit: d),
@@ -890,7 +888,7 @@ class _MonthDeposits extends StatelessWidget {
 Future<void> showMonthDeposits(BuildContext context, Investment inv, YearMonth month) => showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Aportes de ${month.label}'),
+        title: Text('Aportes de ${month.name}'),
         content: SizedBox(width: 400, child: _MonthDeposits(investmentId: inv.id, month: month)),
         actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Fechar'))],
       ),
@@ -1008,7 +1006,7 @@ class _InvestmentFormState extends State<InvestmentForm> {
           items: [for (final t in investmentTypes) DropdownMenuItem(value: t, child: Text(t))],
           onChanged: (v) => setState(() => _type = v!),
         ),
-        MoneyField(controller: _initial, label: 'Valor aplicado no início', required: false, helper: 'Quanto já tinha aplicado em ${_start.label}'),
+        MoneyField(controller: _initial, label: 'Valor aplicado no início', required: false, helper: 'Quanto já tinha aplicado em ${_start.name}'),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Mês inicial'),

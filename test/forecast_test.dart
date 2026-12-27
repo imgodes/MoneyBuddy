@@ -106,12 +106,12 @@ void main() {
     // igual ao "Fim do mês previsto".
     final livre = find.ancestor(of: find.textContaining('Livre para gastar'), matching: find.byType(Card)).first;
     expect(find.descendant(of: livre, matching: find.text('R\$ 1.000,00')), findsOneWidget);
-    expect(find.text('Fim do mês: R\$ 1.000,00 previsto'), findsOneWidget);
+    expect(find.text('Fim do mês previsto: R\$ 1.000,00'), findsOneWidget);
 
     expect(find.textContaining('falta sair R\$ 500,00'), findsOneWidget);
     await tester.tap(find.textContaining('falta sair R\$ 500,00'));
     await tester.pumpAndSettle();
-    expect(find.text('O que ainda falta sair em ${ym.label}'), findsOneWidget);
+    expect(find.text('O que ainda falta sair em ${ym.name}'), findsOneWidget);
     expect(find.text('Lazer'), findsWidgets);
     expect(find.text('Investimentos'), findsWidgets);
 
@@ -130,7 +130,7 @@ void main() {
     // "Na conta agora" também abre a explicação.
     await tester.tap(find.text('Na conta agora'));
     await tester.pumpAndSettle();
-    expect(find.text('O que ainda falta sair em ${ym.label}'), findsOneWidget);
+    expect(find.text('O que ainda falta sair em ${ym.name}'), findsOneWidget);
     await tester.tap(find.text('Fechar'));
     await tester.pumpAndSettle();
 

@@ -40,7 +40,7 @@ void main() {
     return s;
   }
 
-  Future<void> open(WidgetTester tester, AppState s) async {
+  Future<void> open(WidgetTester tester, AppState s, {String kind = 'Gasto'}) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     s.updateFirstSteps(tipsOff: true); // sem balões do tour
@@ -54,7 +54,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Novo lançamento'));
+    await tester.tap(find.text('Novo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, kind));
     await tester.pumpAndSettle();
   }
 
@@ -79,6 +81,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Entra na fatura Cartão Roxo que vence em'), findsOneWidget);
     expect(text('À vista'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Mais parcelas'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Mais parcelas'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Mais parcelas'));

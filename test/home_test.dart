@@ -74,23 +74,26 @@ void main() {
     final ym = YearMonth.now();
     await open(tester, s, const Size(1400, 1100));
 
-    expect(find.text('Olá! Este é o seu mês até aqui'), findsOneWidget);
+    expect(find.text('Seu mês até aqui'), findsOneWidget);
     expect(find.textContaining('Livre para gastar até'), findsOneWidget);
-    expect(find.text('2 coisas para resolver'), findsOneWidget);
-    expect(find.text('Vence hoje'), findsOneWidget);
-    expect(find.text('1 lançamento sem categoria'), findsOneWidget);
+    expect(find.textContaining('por dia'), findsNothing);
+    expect(find.text('2 para resolver'), findsOneWidget);
+    expect(find.textContaining('Vence hoje', findRichText: true), findsOneWidget);
+    expect(find.text('1 gasto sem categoria'), findsOneWidget);
 
-    await tester.tap(find.text('Paguei'));
+    await tester.ensureVisible(find.text('Já paguei'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Já paguei'));
     await tester.pumpAndSettle();
     final aluguel = s.data.expenses.firstWhere((e) => e.id == 'alu');
     expect(aluguel.paidMonths, contains(ym.key));
-    expect(find.text('Marcado como pago'), findsOneWidget);
-    expect(find.text('1 coisa para resolver'), findsOneWidget);
+    expect(find.textContaining('marcada como paga', findRichText: true), findsOneWidget);
+    expect(find.text('1 para resolver'), findsOneWidget);
 
     await tester.tap(find.text('Desfazer'));
     await tester.pumpAndSettle();
     expect(aluguel.paidMonths, isNot(contains(ym.key)));
-    expect(find.text('Paguei'), findsOneWidget);
+    expect(find.text('Já paguei'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Categorizar'));
     await tester.pumpAndSettle();
@@ -108,16 +111,49 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'janela $size');
       expect(find.text('Precisa de você'), findsOneWidget);
       if (size.width >= 1200) {
-        expect(find.text('Planejamento'), findsOneWidget);
-        expect(find.text('Novo lançamento'), findsOneWidget);
+        expect(find.text('Novo'), findsOneWidget);
       } else {
-        expect(find.byTooltip('Novo lançamento'), findsOneWidget);
+        expect(size.width >= 900 ? find.text('Novo') : find.byTooltip('Novo'), findsOneWidget);
       }
     }
     // Na janela estreita, o diálogo rápido abre como painel de baixo.
-    await tester.tap(find.byTooltip('Novo lançamento'));
+    await tester.tap(find.byTooltip('Novo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Gasto'));
     await tester.pumpAndSettle();
     expect(find.text('Como você pagou'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('janela estreita: barra com quatro itens e "Mais" leva às outras telas', (tester) async {
+    addTearDown(tester.view.reset);
+    final s = await state();
+    await open(tester, s, const Size(760, 900));
+    final bar = find.byType(NavigationBar);
+    for (final label in ['Início', 'Agenda', 'Lançamentos', 'Mais']) {
+      expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget);
+    }
+    await tester.tap(find.descendant(of: bar, matching: find.text('Mais')));
+    await tester.pumpAndSettle();
+    expect(find.text('Importar dados'), findsOneWidget);
+    expect(find.text('Configurações'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Investimentos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Comece a acompanhar o que você guarda'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dados de exemplo: a marca continua depois de esconder o aviso', (tester) async {
+    addTearDown(tester.view.reset);
+    final s = await state();
+    s.data.settings.exampleData = true;
+    for (final size in const [Size(1400, 900), Size(960, 800), Size(760, 900)]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, s, size);
+      await tester.tap(find.byTooltip('Esconder aviso de dados de exemplo'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(RegExp('exemplo', caseSensitive: false)), findsWidgets, reason: '$size');
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
   });
 }

@@ -214,7 +214,7 @@ void main() {
     final row = find.ancestor(of: find.text('Cadastrar os cartões de crédito'), matching: find.byType(Row)).first;
     await tester.tap(find.descendant(of: row, matching: find.text('Cadastrar')));
     await tester.pumpAndSettle();
-    expect(find.text('Categorias, orçamento, cartões e backup'), findsOneWidget);
+    expect(find.text('Categorias, orçamento, cartões, aparência e backup.'), findsOneWidget);
     expect(find.text('Novo cartão').hitTestable(), findsWidgets);
     await tester.pump(const Duration(seconds: 1));
   });

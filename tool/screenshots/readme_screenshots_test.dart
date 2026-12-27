@@ -166,7 +166,7 @@ void main() {
     await _go(tester, 'Futuro');
     await _shot(tester, 'futuro');
 
-    await tester.tap(find.text('Importar fatura').first);
+    await tester.tap(find.text('Importar dados').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Escolher arquivo').last);
     await _shot(tester, 'importar');

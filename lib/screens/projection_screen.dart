@@ -54,11 +54,11 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
     );
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: pagePadding(context),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: LayoutBuilder(
               builder: (context, c) {
                 final wide = c.maxWidth >= 900;
@@ -193,7 +193,7 @@ class _ReliefCardState extends State<_ReliefCard> {
                               Text(e.label, style: const TextStyle(fontWeight: FontWeight.w500)),
                               Text(
                                 'Libera ${brl(e.monthlyRelief)}/mês',
-                                style: t.bodySmall?.copyWith(color: incomeColor, fontWeight: FontWeight.w600),
+                                style: t.bodySmall?.copyWith(color: incomeColor.ink(context), fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -246,8 +246,8 @@ class _WhatIfCard extends StatelessWidget {
       final worst = [for (var i = red.first; i <= end; i++) -base[i].net].reduce(math.max);
       final others = red.where((i) => i > end).length;
       title = a == b
-          ? 'Em ${monthYearLabel(a)}, o mês fecha no vermelho'
-          : 'De ${a.year == b.year ? monthYearLabel(a).split(' de ').first : monthYearLabel(a)} a ${monthYearLabel(b)}, o mês fecha no vermelho';
+          ? 'Em ${a.name}, o mês fecha no vermelho'
+          : 'De ${a.year == b.year ? a.name.split(' de ').first : a.name} a ${b.name}, o mês fecha no vermelho';
       text =
           '${a == b ? 'Faltam ${brl(worst)}.' : 'Faltam até ${brl(worst)} por mês.'}'
           '${others > 0 ? ' Depois, mais $others ${others == 1 ? 'mês fecha' : 'meses fecham'} no vermelho.' : ''}'
@@ -267,8 +267,8 @@ class _WhatIfCard extends StatelessWidget {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
-                  child: Icon(red.isEmpty ? Icons.check_circle_outline : Icons.warning_amber_rounded, color: color),
+                  decoration: BoxDecoration(color: color.soft(context), shape: BoxShape.circle),
+                  child: Icon(red.isEmpty ? Icons.check_circle_outline : Icons.warning_amber_rounded, color: color.ink(context)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -341,7 +341,7 @@ class _CompoundCardState extends State<_CompoundCard> {
           alignment: Alignment.centerLeft,
           child: Text(
             brl(v),
-            style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600, color: color),
+            style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600, color: color?.ink(context)),
           ),
         ),
       ],
@@ -419,7 +419,7 @@ class _LinkCard extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(color: investColor.withValues(alpha: 0.15), shape: BoxShape.circle),
-                child: Icon(icon, color: investColor),
+                child: Icon(icon, color: investColor.ink(context)),
               ),
               const SizedBox(height: 10),
               Text(title, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),

@@ -71,7 +71,7 @@ void main() {
     expect(find.text('Quanto dá para gastar'), findsOneWidget);
     await tap(tester, 'Pular tour');
     expect(s.data.settings.toursSeen, {'inicio'});
-    expect(find.textContaining('Configurações › Rever o tour'), findsOneWidget);
+    expect(find.textContaining('Para ver de novo'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5)); // o aviso some e libera o menu
     expect(find.text('Saúde financeira'), findsOneWidget);
     expect(find.textContaining(banner, findRichText: true), findsOneWidget);

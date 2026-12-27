@@ -15,13 +15,6 @@ import 'tour.dart';
 /// Título e subtítulo de Dívidas no cabeçalho da janela larga.
 const debtsHeader = ('Dívidas', 'Quanto falta e quando você fica livre');
 
-/// "Fevereiro de 2029".
-String _monthYear(YearMonth ym) {
-  final l = ym.label;
-  final i = l.lastIndexOf(' ');
-  return '${l.substring(0, i)} de ${l.substring(i + 1)}';
-}
-
 IconData _iconFor(Debt d) {
   final n = d.name.toLowerCase();
   bool has(List<String> words) => words.any(n.contains);
@@ -55,11 +48,11 @@ class DebtsScreen extends StatelessWidget {
     );
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: pagePadding(context),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -112,10 +105,10 @@ class DebtsScreen extends StatelessWidget {
                       children: [
                         for (final d in finished)
                           ListTile(
-                            leading: const Icon(Icons.check_circle, color: incomeColor),
+                            leading: Icon(Icons.check_circle, color: incomeColor.ink(context)),
                             title: Text(d.name),
                             subtitle: Text(
-                              'Quitada em ${d.lastMonth.label} · ${d.totalInstallments} parcelas'
+                              'Quitada em ${d.lastMonth.name} · ${d.totalInstallments} parcelas'
                               '${d.financing == null ? ' de ${brl(d.monthlyPayment)}' : ''}',
                             ),
                             trailing: const Icon(Icons.chevron_right),
@@ -153,19 +146,25 @@ class _Overview extends StatelessWidget {
     final now = YearMonth.now();
     final months = freeAt?.diff(ym) ?? 0;
     final when = freeAt == null
-        ? 'Nenhuma parcela a partir de ${ym.label}.'
+        ? 'Nenhuma parcela a partir de ${ym.name}.'
         : months == 0
-        ? 'A última parcela é a de ${ym.label}.'
+        ? 'A última parcela é a de ${ym.name}.'
         : ym == now
         ? 'Daqui a $months ${months == 1 ? 'mês' : 'meses'}, se você mantiver as parcelas em dia.'
-        : '$months ${months == 1 ? 'mês' : 'meses'} depois de ${ym.label}, se você mantiver as parcelas em dia.';
+        : '$months ${months == 1 ? 'mês' : 'meses'} depois de ${ym.name}, se você mantiver as parcelas em dia.';
 
-    Widget figure(String label, String value, String note) => ConstrainedBox(
+    // Só o financiamento separa juros de amortização: sem nenhum, os dois números seriam iguais.
+    final financed = active.any((d) => d.financing != null);
+
+    Widget figure(String label, String value, String note, {Widget? tip}) => ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 180),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Text(label, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)), ?tip],
+          ),
           Text(value, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
           Text(note, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
         ],
@@ -191,7 +190,7 @@ class _Overview extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.celebration_outlined, size: 18, color: incomeColor),
+                          Icon(Icons.celebration_outlined, size: 18, color: incomeColor.ink(context)),
                           const SizedBox(width: 8),
                           Text(
                             freeAt == null ? 'Você está livre de dívidas' : 'Livre de dívidas em',
@@ -204,8 +203,8 @@ class _Overview extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            _monthYear(freeAt),
-                            style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: incomeColor),
+                            freeAt.label,
+                            style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: incomeColor.ink(context)),
                           ),
                         ),
                       Text(when, style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
@@ -219,7 +218,29 @@ class _Overview extends StatelessWidget {
                       ? 'Previsto ${brl(planned)}'
                       : (income > 0 ? '${pct(planned / income)} da sua renda' : 'Sem renda cadastrada no mês'),
                 ),
-                figure('Ainda deve no total', brl(remaining), 'Soma das parcelas que faltam'),
+                figure(
+                  'Falta pagar',
+                  brl(remaining),
+                  financed ? 'Parcelas que faltam, com juros' : 'Soma das parcelas que faltam',
+                  tip: financed
+                      ? const InfoTip(
+                          term: 'Falta pagar',
+                          message: 'Tudo o que ainda vai sair do seu bolso se você seguir as parcelas até o fim. '
+                              'Inclui os juros previstos, por isso é maior que o saldo devedor.',
+                        )
+                      : null,
+                ),
+                if (financed)
+                  figure(
+                    'Saldo devedor',
+                    brl(active.fold(0.0, (a, d) => a + d.outstandingAfter(ym))),
+                    'Depois das parcelas de ${ym.shortLabel}',
+                    tip: const InfoTip(
+                      term: 'Saldo devedor',
+                      message: 'Quanto custaria quitar tudo agora, sem os juros futuros dos financiamentos. '
+                          'Nas dívidas de parcela fixa, o app não conhece os juros e soma as parcelas que faltam.',
+                    ),
+                  ),
               ],
             ),
             if (freeAt != null && months > 0) ...[const SizedBox(height: 20), _Timeline(debts: active, from: ym, to: freeAt)],
@@ -244,7 +265,7 @@ class _Timeline extends StatelessWidget {
     final span = to.diff(from) + 1;
     final small = t.labelSmall?.copyWith(color: scheme.onSurfaceVariant);
     return Semantics(
-      label: 'Linha do tempo: ${debts.map((d) => '${d.name} termina em ${d.lastMonth.label}').join(', ')}',
+      label: 'Linha do tempo: ${debts.map((d) => '${d.name} termina em ${d.lastMonth.name}').join(', ')}',
       child: ExcludeSemantics(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -389,7 +410,7 @@ class _DebtCard extends StatelessWidget {
     Future<void> otherValue() async {
       final v = await askMoney(
         context,
-        'Valor pago em ${ym.label}',
+        'Valor pago em ${ym.name}',
         initial: custom ?? planned,
         message: f == null
             ? 'Use se pagou um valor diferente da parcela (juros, multa, amortização...).'
@@ -428,7 +449,7 @@ class _DebtCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(color: debtColor.withValues(alpha: 0.15), shape: BoxShape.circle),
-                    child: Icon(_iconFor(d), color: debtColor, size: 22),
+                    child: Icon(_iconFor(d), color: debtColor.ink(context), size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -478,7 +499,7 @@ class _DebtCard extends StatelessWidget {
               children: [
                 Text(
                   notStarted
-                      ? 'Começa em ${d.firstMonth.label}'
+                      ? 'Começa em ${d.firstMonth.name}'
                       : 'Parcela $paidCount de ${d.totalInstallments}'
                             '${remaining > 0 ? ' · depois desta, ${remaining == 1 ? 'falta 1' : 'faltam $remaining'}' : ' · a última'}',
                   style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -522,11 +543,11 @@ class _DebtCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(paid ? Icons.check_circle : Icons.schedule, size: 14, color: statusColor),
+                            Icon(paid ? Icons.check_circle : Icons.schedule, size: 14, color: statusColor.ink(context)),
                             const SizedBox(width: 4),
                             Text(
                               status,
-                              style: t.bodySmall?.copyWith(color: statusColor, fontWeight: FontWeight.w500),
+                              style: t.bodySmall?.copyWith(color: statusColor.ink(context), fontWeight: FontWeight.w500),
                             ),
                           ],
                         ),
@@ -817,7 +838,7 @@ class _DebtFormState extends State<DebtForm> {
     final interest = rows.fold(0.0, (s, r) => s + r.interest);
     final last = rows.last;
     return 'Parcela de ${at.shortLabel}: ${brl(d.plannedFor(at))}, com ${brl(d.rowAt(at)!.interest)} de juros. '
-        '${rows.first.payment != last.payment ? 'A última, em ${last.month.label}: ${brl(last.payment)}. ' : 'Termina em ${last.month.label}. '}'
+        '${rows.first.payment != last.payment ? 'A última, em ${last.month.name}: ${brl(last.payment)}. ' : 'Termina em ${last.month.name}. '}'
         'Juros no contrato todo: ${brl(interest)}. Saldo devedor depois de ${at.shortLabel}: ${brl(d.outstandingAfter(at))}.';
   }
 
@@ -991,7 +1012,7 @@ class _DebtFormState extends State<DebtForm> {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              _financed ? _contractSummary(total) : 'Termina em ${last.label}. Total ${brl(pay * total)}.'
+              _financed ? _contractSummary(total) : 'Termina em ${last.name}. Total ${brl(pay * total)}.'
               '${_ref <= last ? ' Faltam ${(last.diff(_ref)).clamp(0, total)} parcelas depois de ${_ref.shortLabel} '
                   '(${brl(pay * last.diff(_ref).clamp(0, total))}).' : ''}',
             ),

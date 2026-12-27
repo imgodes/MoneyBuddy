@@ -5,9 +5,12 @@ import '../data/app_state.dart';
 import '../import/bank_import.dart';
 import '../import/bank_statement.dart';
 import '../logic/agenda.dart';
+import '../logic/categorize.dart';
+import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
+import '../widgets/category_picker.dart';
 import '../widgets/common.dart';
 import 'import_screen.dart';
 
@@ -19,7 +22,20 @@ class BankImportView extends StatefulWidget {
   final BankStatement statement;
   final VoidCallback onOtherFile;
 
-  const BankImportView({super.key, required this.fileName, required this.statement, required this.onOtherFile});
+  /// Dentro do menu do app (sem barra própria).
+  final bool embedded;
+
+  /// Fim da revisão: com o resumo do que entrou, ou sem nada se cancelou.
+  final void Function([String? message]) onClose;
+
+  const BankImportView({
+    super.key,
+    required this.fileName,
+    required this.statement,
+    required this.onOtherFile,
+    required this.onClose,
+    this.embedded = false,
+  });
 
   @override
   State<BankImportView> createState() => _BankImportViewState();
@@ -66,8 +82,23 @@ class _BankImportViewState extends State<BankImportView> {
   }
 
   void _analyze() {
+    final chosen = {for (final c in _candidates) c.line: c.category};
     _candidates = analyzeBankStatement(statement: _st, from: _from, calc: _s.calc);
+    for (final c in _candidates.where((c) => !c.isIncome)) {
+      c.category = chosen.containsKey(c.line) ? chosen[c.line] : suggestCategory(_s.data, c.line.title);
+    }
   }
+
+  /// Categoria de uma saída; as outras iguais do extrato que ainda não têm acompanham.
+  void _setCategory(BankCandidate c, Category? category) => setState(() {
+    c.category = category;
+    if (category == null) return;
+    for (final x in _candidates) {
+      if (!x.isIncome && x.category == null && descriptionKey(x.line.title) == descriptionKey(c.line.title)) {
+        x.category = category;
+      }
+    }
+  });
 
   Map<YearMonth, double> get _openings => {
     for (final e in _st.openingBalances().entries)
@@ -103,14 +134,15 @@ class _BankImportViewState extends State<BankImportView> {
       openings: openings,
     );
     s.setMonth(_last);
-    String n(int v, String one, String many) => '$v ${v == 1 ? one : many}';
-    Navigator.pop(
-      context,
+    const n = count;
+    final loose = expenses.where((e) => e.isUncategorized).length;
+    widget.onClose(
       [
-        if (expenses.isNotEmpty) '${n(expenses.length, 'gasto importado', 'gastos importados')} em "Sem categoria".',
+        if (expenses.isNotEmpty) '${n(expenses.length, 'gasto importado', 'gastos importados')}.',
+        if (loose > 0) '${n(loose, 'ficou', 'ficaram')} sem categoria.',
         if (incomes.isNotEmpty) '${n(incomes.length, 'receita importada', 'receitas importadas')}.',
         if (paid.isNotEmpty) '${n(paid.length, 'conta marcada', 'contas marcadas')} como paga ou recebida.',
-        if (openings.isNotEmpty) 'Saldo inicial de ${openings.keys.map((m) => m.label).join(', ')} atualizado.',
+        if (openings.isNotEmpty) 'Saldo inicial de ${openings.keys.map((m) => m.name).join(', ')} atualizado.',
         if (expenses.isEmpty && incomes.isEmpty && paid.isEmpty && openings.isEmpty) 'Nenhum lançamento novo.',
       ].join(' '),
     );
@@ -123,7 +155,6 @@ class _BankImportViewState extends State<BankImportView> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final wide = MediaQuery.sizeOf(context).width >= 900;
     final suggestions = <BankCandidate>[], outs = <BankCandidate>[], ins = <BankCandidate>[];
     final known = <BankCandidate>[], ignored = <BankCandidate>[];
     for (final c in _candidates) {
@@ -154,16 +185,18 @@ class _BankImportViewState extends State<BankImportView> {
             color: debtColor,
             items: suggestions,
             onChanged: () => setState(() {}),
+            onCategory: _setCategory,
           ),
         if (outs.isNotEmpty)
           _Group(
             title: 'Saídas novas',
-            hint: 'Entram como gasto variável em "Sem categoria", no dia em que saíram da conta.',
+            hint: 'Entram como gasto no dia em que saíram da conta. Escolha a categoria de cada uma.',
             icon: Icons.north_east,
             color: expenseColor,
             items: outs,
             selectAll: true,
             onChanged: () => setState(() {}),
+            onCategory: _setCategory,
           ),
         if (ins.isNotEmpty)
           _Group(
@@ -174,6 +207,7 @@ class _BankImportViewState extends State<BankImportView> {
             items: ins,
             selectAll: true,
             onChanged: () => setState(() {}),
+            onCategory: _setCategory,
           ),
         if (known.isNotEmpty)
           _Group(
@@ -183,6 +217,7 @@ class _BankImportViewState extends State<BankImportView> {
             color: investColor,
             items: known,
             onChanged: () => setState(() {}),
+            onCategory: _setCategory,
           ),
         if (ignored.isNotEmpty)
           _Group(
@@ -194,137 +229,62 @@ class _BankImportViewState extends State<BankImportView> {
             color: Colors.grey,
             items: ignored,
             onChanged: () => setState(() {}),
+            onCategory: _setCategory,
           ),
         if (_candidates.isEmpty)
           EmptyState(
             icon: Icons.inbox_outlined,
-            message: before > 0 ? 'Nenhum lançamento a partir de ${_from.label}.' : 'Nenhum lançamento neste extrato.',
+            message: before > 0 ? 'Nenhum lançamento a partir de ${_from.name}.' : 'Nenhum lançamento neste extrato.',
           ),
       ],
     );
 
-    final aside = Card(
-      child: Padding(padding: const EdgeInsets.all(20), child: _summary(wide)),
-    );
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Importar extrato')),
-      bottomNavigationBar: wide ? null : SafeArea(child: _actions(compact: true)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  importSteps(context, 2),
-                  const SizedBox(height: 16),
-                  _fileCard(before),
-                  const SizedBox(height: 12),
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: main),
-                        const SizedBox(width: 12),
-                        SizedBox(width: 320, child: aside),
-                      ],
-                    )
-                  else ...[
-                    main,
-                    aside,
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+    return LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= 900;
+        return ImportFrame(
+          embedded: widget.embedded,
+          actions: wide ? null : _actions(compact: true),
+          child: ImportReviewLayout(wide: wide, file: _fileCard(before), main: main, aside: _summary(wide)),
+        );
+      },
     );
   }
 
   Widget _fileCard(int before) {
-    final t = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
     final first = _st.lines.first.date, last = _st.lines.last.date;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 240, maxWidth: 460),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(Icons.account_balance_outlined, color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.fileName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          'Lido como extrato ${_st.bank} · ${_st.lines.length} lançamentos de ${dateBr(first)} a ${dateBr(last)}.',
-                          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        if (before > 0)
-                          Text(
-                            '$before ${before == 1 ? 'lançamento' : 'lançamentos'} antes de ${_from.label} ${before == 1 ? 'fica' : 'ficam'} de fora.',
-                            style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+    return ImportFileCard(
+      icon: Icons.account_balance_outlined,
+      fileName: widget.fileName,
+      notes: [
+        'Lido como extrato ${_st.bank} · ${_st.lines.length} lançamentos de ${dateBr(first)} a ${dateBr(last)}',
+        if (before > 0)
+          '${count(before, 'lançamento', 'lançamentos')} antes de ${_from.name} ${before == 1 ? 'fica' : 'ficam'} de fora.',
+      ],
+      onOtherFile: widget.onOtherFile,
+      fields: [
+        SizedBox(
+          width: 230,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () async {
+              final m = await pickMonth(context, _from, title: 'Importar a partir de');
+              if (m == null) return;
+              setState(() {
+                _from = m < _first ? _first : (m > _last ? _last : m);
+                _analyze();
+              });
+            },
+            child: InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Importar a partir de',
+                suffixIcon: Icon(Icons.calendar_today_outlined, size: 18),
               ),
+              child: Text(_from.label, overflow: TextOverflow.ellipsis),
             ),
-            SizedBox(
-              width: 220,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () async {
-                  final m = await pickMonth(context, _from, title: 'Importar a partir de');
-                  if (m == null) return;
-                  setState(() {
-                    _from = m < _first ? _first : (m > _last ? _last : m);
-                    _analyze();
-                  });
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Importar a partir de',
-                    suffixIcon: Icon(Icons.edit_calendar, size: 18),
-                  ),
-                  child: Text(_from.label),
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: widget.onOtherFile,
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('Outro arquivo'),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -373,7 +333,7 @@ class _BankImportViewState extends State<BankImportView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Saldo inicial de ${m.label}: ${brl(v)}',
+                                  'Saldo inicial de ${m.name}: ${brl(v)}',
                                   style: const TextStyle(fontWeight: FontWeight.w500),
                                 ),
                                 Text(
@@ -384,7 +344,7 @@ class _BankImportViewState extends State<BankImportView> {
                             ),
                           ),
                           if (same)
-                            const Icon(Icons.check_circle, color: incomeColor)
+                            Icon(Icons.check_circle, color: incomeColor.ink(context))
                           else
                             FilterChip(
                               label: Text(_useOpening.contains(m) ? 'Vai usar' : 'Usar este valor'),
@@ -418,6 +378,7 @@ class _BankImportViewState extends State<BankImportView> {
     final scheme = Theme.of(context).colorScheme;
     final newOut = _candidates.where((c) => c.creates && !c.isIncome).toList();
     final newIn = _candidates.where((c) => c.creates && c.isIncome).toList();
+    final loose = newOut.where((c) => c.category == null).length;
     final marks = _candidates.where((c) => c.marksDue).length;
     final undecided = _candidates.where((c) => c.status == BankStatus.suggestion && c.isDue == null).length;
     final stamps = _candidates.where((c) => c.stamps).length;
@@ -429,6 +390,12 @@ class _BankImportViewState extends State<BankImportView> {
           Icons.north_east,
           expenseColor,
           '${newOut.length} ${newOut.length == 1 ? 'gasto novo' : 'gastos novos'}: ${brl(sum(newOut))}.',
+        ),
+      if (loose > 0)
+        (
+          Icons.help_outline,
+          debtColor,
+          '${count(loose, 'gasto entra', 'gastos entram')} em "Sem categoria" e aparece no Início até você escolher.',
         ),
       if (newIn.isNotEmpty)
         (
@@ -460,7 +427,7 @@ class _BankImportViewState extends State<BankImportView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Vai entrar no app', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        const ImportSummaryHead(title: 'Vai entrar no app'),
         const SizedBox(height: 8),
         if (notes.isEmpty) Text('Nada selecionado.', style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
         for (final (icon, color, text) in notes)
@@ -469,7 +436,7 @@ class _BankImportViewState extends State<BankImportView> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 18, color: color),
+                Icon(icon, size: 18, color: color.ink(context)),
                 const SizedBox(width: 8),
                 Expanded(child: Text(text, style: t.bodyMedium)),
               ],
@@ -477,7 +444,7 @@ class _BankImportViewState extends State<BankImportView> {
           ),
         const Divider(height: 20),
         for (final (icon, text) in const [
-          (Icons.category_outlined, 'Gastos entram em "Sem categoria". Depois você escolhe em Lançamentos.'),
+          (Icons.category_outlined, 'Você pode mudar as categorias depois, em Lançamentos.'),
           (Icons.verified_outlined, 'Reimportar o extrato não duplica nada. O que você lançou à mão é reconhecido.'),
         ])
           Padding(
@@ -500,35 +467,11 @@ class _BankImportViewState extends State<BankImportView> {
 
   Widget _actions({required bool compact}) {
     final n = _changes;
-    final import = FilledButton.icon(
-      onPressed: n == 0 ? null : _import,
-      icon: const Icon(Icons.check),
-      label: Text(
-        n == 0 ? 'Nada para importar' : 'Importar $n ${n == 1 ? 'alteração' : 'alterações'}',
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-    final cancel = TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar'));
-    if (compact) {
-      return Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            cancel,
-            const SizedBox(width: 8),
-            Flexible(child: import),
-          ],
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(height: 48, child: import),
-        const SizedBox(height: 8),
-        cancel,
-      ],
+    return ImportActions(
+      compact: compact,
+      label: n == 0 ? 'Nada para importar' : 'Importar ${count(n, 'alteração', 'alterações')}',
+      onImport: n == 0 ? null : _import,
+      onCancel: widget.onClose,
     );
   }
 }
@@ -541,6 +484,7 @@ class _Group extends StatelessWidget {
   final List<BankCandidate> items;
   final bool selectAll;
   final VoidCallback onChanged;
+  final void Function(BankCandidate c, Category? category) onCategory;
 
   const _Group({
     required this.title,
@@ -549,6 +493,7 @@ class _Group extends StatelessWidget {
     required this.color,
     required this.items,
     required this.onChanged,
+    required this.onCategory,
     this.selectAll = false,
   });
 
@@ -580,7 +525,7 @@ class _Group extends StatelessWidget {
                       )
                     : null,
               ),
-              for (final c in items) _BankRow(c: c, onChanged: onChanged),
+              for (final c in items) _BankRow(c: c, onChanged: onChanged, onCategory: onCategory),
             ],
           ),
         ),
@@ -592,7 +537,8 @@ class _Group extends StatelessWidget {
 class _BankRow extends StatelessWidget {
   final BankCandidate c;
   final VoidCallback onChanged;
-  const _BankRow({required this.c, required this.onChanged});
+  final void Function(BankCandidate c, Category? category) onCategory;
+  const _BankRow({required this.c, required this.onChanged, required this.onCategory});
 
   static String _dueKind(DueItem d) => switch (d.kind) {
     DueKind.income => 'receita',
@@ -646,13 +592,13 @@ class _BankRow extends StatelessWidget {
             '${l.amount > 0 ? '+' : '−'}${brl(l.amount.abs())}',
             style: t.bodyMedium?.copyWith(
               fontWeight: FontWeight.w600,
-              color: !active ? scheme.onSurfaceVariant : (l.amount > 0 ? incomeColor : null),
+              color: !active ? scheme.onSurfaceVariant : (l.amount > 0 ? incomeColor.ink(context) : null),
             ),
           ),
           Text(
             tag,
             textAlign: TextAlign.end,
-            style: t.bodySmall?.copyWith(color: tagColor, fontWeight: FontWeight.w500),
+            style: t.bodySmall?.copyWith(color: tagColor.ink(context), fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -666,11 +612,11 @@ class _BankRow extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.w500, color: active ? null : scheme.onSurfaceVariant),
         ),
         Text('${dayMonth(l.date)} · ${l.type}', style: muted),
-        if (note != null) Text(note, style: t.bodySmall?.copyWith(color: investColor)),
+        if (note != null) Text(note, style: t.bodySmall?.copyWith(color: investColor.ink(context))),
         if (c.status == BankStatus.suggestion) ...[
           Text(
             'Parece ${c.due!.title} (${_dueKind(c.due!)} de ${brl(c.due!.amount)}, ${dayMonth(c.due!.date)})',
-            style: t.bodySmall?.copyWith(color: debtColor),
+            style: t.bodySmall?.copyWith(color: debtColor.ink(context)),
           ),
           const SizedBox(height: 6),
           Wrap(
@@ -699,27 +645,16 @@ class _BankRow extends StatelessWidget {
       ],
     );
 
-    return InkWell(
+    return ImportRow(
+      checkbox: c.status == BankStatus.suggestion
+          ? const SizedBox(width: 40)
+          : Checkbox(value: c.selected, onChanged: toggle == null ? null : (_) => toggle()),
       onTap: toggle,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 60),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5))),
-        ),
-        child: Row(
-          children: [
-            if (c.status == BankStatus.suggestion)
-              const SizedBox(width: 48)
-            else
-              Checkbox(value: c.selected, onChanged: toggle == null ? null : (_) => toggle()),
-            const SizedBox(width: 6),
-            Expanded(child: info),
-            const SizedBox(width: 12),
-            amount,
-          ],
-        ),
-      ),
+      info: info,
+      amount: amount,
+      picker: c.creates && !c.isIncome
+          ? CategoryPicker(value: c.category, what: l.title, onChanged: (v) => onCategory(c, v))
+          : null,
     );
   }
 }

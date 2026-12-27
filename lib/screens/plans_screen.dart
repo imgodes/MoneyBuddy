@@ -17,16 +17,16 @@ import 'tour.dart';
 String _period(YearMonth? a, YearMonth? b) {
   if (a == null) return '—';
   if (b == null || a == b) return a.shortLabel;
-  return '${a.shortLabel} a ${b.shortLabel}';
+  return '${a.shortLabel} – ${b.shortLabel}';
 }
 
 String _paymentLabel(PurchasePlan p, CreditCard? card) {
-  final how = p.isCash ? 'À vista' : '${p.installments}× de ${brl(p.price / p.installments)}';
+  final how = p.isCash ? 'à vista' : '${p.installments}× de ${brl(p.price / p.installments)}';
   return card == null ? how : '$how no ${card.name}';
 }
 
 /// Título e subtítulo de Planos no cabeçalho da janela larga.
-const plansHeader = ('Planos de compra', 'Compras grandes, do juntar ao quitar');
+const plansHeader = ('Planos de compra', 'Decida com clareza antes de assumir uma parcela.');
 
 IconData _iconFor(PurchasePlan p) {
   final n = p.name.toLowerCase();
@@ -39,9 +39,6 @@ IconData _iconFor(PurchasePlan p) {
   if (has(['tv', 'televis', 'geladeira', 'fogão', 'fogao', 'máquina', 'maquina'])) return Icons.tv_outlined;
   return Icons.flag_outlined;
 }
-
-/// "15 Jul 2027".
-String _dateLabel(DateTime d) => '${dayMonth(d)} ${d.year}';
 
 /// Aba "Planos": compras planejadas, caixinhas e quanto pesam no orçamento.
 class PlansScreen extends StatefulWidget {
@@ -99,11 +96,11 @@ class _PlansScreenState extends State<PlansScreen> {
     );
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: pagePadding(context),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -127,32 +124,36 @@ class _PlansScreenState extends State<PlansScreen> {
                   )
                 else ...[
                   TileGrid(
-                    minTileWidth: 220,
+                    minTileWidth: 260,
                     children: [
-                      StatTile(
+                      SummaryCard(
+                        icon: Icons.account_balance_wallet_outlined,
+                        color: brandColor,
                         label: 'Total dos planos',
                         value: active.fold(0.0, (a, o) => a + o.price),
-                        subtitle: active.length == 1 ? '1 plano ativo' : '${active.length} planos ativos',
+                        note: active.length == 1 ? '1 plano ativo' : '${active.length} planos ativos',
                       ),
-                      StatTile(
+                      SummaryCard(
+                        icon: Icons.savings_outlined,
+                        color: incomeColor,
                         label: 'Guardado nas caixinhas',
                         value: saved,
-                        color: planColor,
-                        subtitle: saving > 0
+                        note: saving > 0
                             ? '${brl(saving)} de aporte em ${ym.shortLabel}'
                             : 'Sem aporte previsto em ${ym.shortLabel}',
                       ),
-                      StatTile(
+                      SummaryCard(
+                        icon: Icons.event_outlined,
+                        color: debtColor,
                         label: 'Pesa no orçamento de ${DateFormat('MMMM', 'pt_BR').format(ym.firstDay)}',
                         value: load,
-                        color: load > 0 ? expenseColor : null,
-                        subtitle: load > 0
-                            ? 'Parcela${loadedNames.length > 1 ? 's' : ''} que a caixinha não cobre: ${loadedNames.join(', ')}'
-                            : 'Nenhuma parcela de plano fora da caixinha',
+                        note: load > 0
+                            ? 'O que a caixinha não cobre: ${loadedNames.join(', ')}'
+                            : 'Nenhuma parcela fora da caixinha',
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   if (open != null) ...[
                     KeyedSubtree(
                       key: TourKeys.plansOpen,
@@ -225,50 +226,69 @@ class _Steps extends StatelessWidget {
     final charges = o.chargeMonths;
     final paidSoFar = charges.where((m) => m.month <= ym).length;
     final last = o.lastCharge;
-    final labels = [
-      o.savings != null
-          ? (current > 0 ? 'Juntou na caixinha' : 'Juntando na caixinha')
-          : (current > 0 ? 'Planejou' : 'Planejando'),
-      p.bought
-          ? 'Comprou'
-          : o.status == PlanStatus.overdue
-          ? 'Comprar: a data passou'
-          : 'Comprar em ${p.purchaseMonth.shortLabel}',
-      switch (o.status) {
-        PlanStatus.paying when charges.length > 1 && paidSoFar > 0 => 'Pagando $paidSoFar de ${charges.length}',
-        PlanStatus.paying when charges.isNotEmpty => 'Primeira parcela em ${charges.first.month.shortLabel}',
-        PlanStatus.paidOff => 'Pagou',
-        _ => p.isCash ? 'Pagar à vista' : 'Pagar em ${p.installments}×',
-      },
-      last == null
-          ? 'Quitado'
-          : (o.status == PlanStatus.paidOff ? 'Quitado em ${last.shortLabel}' : 'Quita em ${last.shortLabel}'),
+    // Título e quando, de cada etapa.
+    final labels = <(String, String)>[
+      (
+        o.savings != null ? (current > 0 ? 'Juntou' : 'Juntando') : (current > 0 ? 'Planejou' : 'Planejando'),
+        current > 0 ? 'feito' : 'agora',
+      ),
+      (
+        p.bought ? 'Comprou' : 'Comprar',
+        o.status == PlanStatus.overdue ? 'a data passou' : p.purchaseMonth.shortLabel,
+      ),
+      (
+        switch (o.status) {
+          PlanStatus.paying when charges.length > 1 && paidSoFar > 0 => 'Pagando $paidSoFar de ${charges.length}',
+          PlanStatus.paidOff => 'Pagou',
+          _ => p.isCash ? 'Pagar' : 'Pagar em ${p.installments}×',
+        },
+        _period(o.firstCharge, last),
+      ),
+      ('Quitado', last?.shortLabel ?? '—'),
     ];
-    final accent = o.status == PlanStatus.overdue ? debtColor : planColor;
+    final accent = o.status == PlanStatus.overdue ? debtColor : brandColor;
     return Semantics(
-      label: current < 4 ? 'Etapa ${current + 1} de 4: ${labels[current]}' : 'Plano quitado',
+      label: current < 4 ? 'Etapa ${current + 1} de 4: ${labels[current].$1}, ${labels[current].$2}' : 'Plano quitado',
       child: ExcludeSemantics(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (var k = 0; k < 4; k++) ...[
-              if (k > 0) const SizedBox(width: 4),
+            for (final (k, (title, date)) in labels.indexed)
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.only(top: 6),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(width: 4, color: k <= current ? accent : scheme.surfaceContainerHighest)),
-                  ),
-                  child: Text(
-                    labels[k],
-                    style: t.bodySmall?.copyWith(
-                      color: k <= current ? accent : scheme.onSurfaceVariant,
-                      fontWeight: k == current ? FontWeight.w700 : FontWeight.w500,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: k < current ? accent : null,
+                            border: Border.all(width: k == current ? 7 : 2, color: k <= current ? accent : scheme.outlineVariant),
+                          ),
+                          child: k < current ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+                        ),
+                        if (k < 3)
+                          Expanded(child: Container(height: 3, color: k < current ? accent : scheme.surfaceContainerHighest)),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Text(
+                        title,
+                        style: t.bodyMedium?.copyWith(
+                          color: k <= current ? accent.ink(context) : scheme.onSurfaceVariant,
+                          fontWeight: k == current ? FontWeight.w700 : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(date, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
                 ),
               ),
-            ],
           ],
         ),
       ),
@@ -297,32 +317,38 @@ class _PlanCard extends StatelessWidget {
     final card = s.calc.cardById(p.cardId);
     final scenarios = open ? s.calc.planScenarios(p) : const <PlanScenario>[];
 
+    final strong = TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600);
     final header = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(color: planColor.withValues(alpha: 0.15), shape: BoxShape.circle),
-          child: Icon(_iconFor(p), color: planColor),
-        ),
-        const SizedBox(width: 12),
+        IconBadge(_iconFor(p), color: brandColor, size: 48),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(p.name, style: t.titleLarge?.copyWith(fontSize: 18, fontWeight: FontWeight.w600)),
-              Text(
-                '${brl(o.price)} · ${_paymentLabel(p, card)} · ${p.bought ? 'comprado em' : 'compra em'} ${_dateLabel(p.date)}',
+              Text(p.name, style: t.titleLarge?.copyWith(fontSize: 19, fontWeight: FontWeight.w700)),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: brl(o.price), style: strong),
+                    TextSpan(text: ' · ${_paymentLabel(p, card)} · ${p.bought ? 'comprado em' : 'compra prevista para'} '),
+                    TextSpan(text: dateLong(p.date), style: strong),
+                  ],
+                ),
                 style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
         ),
-        IconButton(
-          tooltip: 'Editar plano ${p.name}',
-          onPressed: () => showFormSheet(context, PlanForm(plan: p)),
-          icon: const Icon(Icons.edit_outlined),
+        const SizedBox(width: 8),
+        Tooltip(
+          message: 'Editar plano ${p.name}',
+          child: OutlinedButton.icon(
+            onPressed: () => showFormSheet(context, PlanForm(plan: p)),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Editar'),
+          ),
         ),
       ],
     );
@@ -379,8 +405,8 @@ class _PlanCard extends StatelessWidget {
     final loadBox = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: loaded && !p.bought && o.savings == null ? debtColor.withValues(alpha: 0.15) : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
+        color: loaded && !p.bought && o.savings == null ? debtColor.soft(context) : scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: _LoadLine(o: o),
     );
@@ -390,7 +416,7 @@ class _PlanCard extends StatelessWidget {
       runSpacing: 8,
       children: [
         if (!p.bought && o.savings == null)
-          FilledButton.icon(
+          OutlinedButton.icon(
             onPressed: () => showFormSheet(context, PlanForm(plan: p, startWithSavings: true)),
             icon: const Icon(Icons.savings_outlined, size: 18),
             label: const Text('Criar caixinha'),
@@ -424,7 +450,7 @@ class _PlanCard extends StatelessWidget {
     final overdueNote = o.status == PlanStatus.overdue
         ? Text(
             'A data prevista já passou. Marque como comprado ou ajuste a data.',
-            style: t.bodyMedium?.copyWith(color: debtColor, fontWeight: FontWeight.w500),
+            style: t.bodyMedium?.copyWith(color: debtColor.ink(context), fontWeight: FontWeight.w500),
           )
         : null;
 
@@ -438,41 +464,17 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 14),
             _Steps(o: o, ym: ym),
             const SizedBox(height: 16),
-            if (open)
-              LayoutBuilder(
-                builder: (context, c) {
-                  final tips = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Posso comprar?', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      _PlanTips(scenarios: scenarios),
-                    ],
-                  );
-                  final left = savingsBox ?? loadBox;
-                  if (c.maxWidth < 700) return Column(children: [left, const SizedBox(height: 16), tips]);
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: left),
-                      const SizedBox(width: 24),
-                      Expanded(child: tips),
-                    ],
-                  );
-                },
-              )
+            if (open) ...[
+              if (savingsBox != null) ...[savingsBox, const SizedBox(height: 16)],
+              if (overdueNote != null) ...[overdueNote, const SizedBox(height: 12)],
+              _Comparison(plan: p, scenarios: scenarios),
+            ]
             else ...[
               ?savingsBox,
               if (savingsBox != null) const SizedBox(height: 12),
               loadBox,
             ],
-            if (overdueNote != null) ...[const SizedBox(height: 10), overdueNote],
-            if (open) ...[
-              const SizedBox(height: 20),
-              Text('Compare as formas de pagar', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              _ScenarioTable(plan: p, scenarios: scenarios),
-            ],
+            if (!open && overdueNote != null) ...[const SizedBox(height: 10), overdueNote],
             const SizedBox(height: 14),
             if (fill) const Spacer(),
             actions,
@@ -501,13 +503,13 @@ class _LoadLine extends StatelessWidget {
             Icons.info_outline,
             debtColor,
             'Pesa ${brl(o.monthlyLoad)}${loaded.length > 1 ? '/mês' : ''} no orçamento '
-                '${loaded.length > 1 ? 'de ${_period(loaded.first.month, loaded.last.month)}' : 'em ${loaded.first.month.shortLabel}'}'
+                '${loaded.length > 1 ? 'de ${loaded.first.month.shortLabel} a ${loaded.last.month.shortLabel}' : 'em ${loaded.first.month.shortLabel}'}'
                 '${covered ? ' (a caixinha paga ${pct(o.coverage)} de cada parcela)' : ''}.',
           );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: color),
+        Icon(icon, size: 18, color: color.ink(context)),
         const SizedBox(width: 8),
         Expanded(child: Text(text)),
       ],
@@ -587,7 +589,7 @@ class PlanDetailScreen extends StatelessWidget {
                         icon: Icons.sell_outlined,
                         subtitle: !p.bought && p.cashDiscount > 0
                             ? 'Cheio ${brl(p.amount)} · ${pct(p.cashDiscount)} de desconto à vista'
-                            : _paymentLabel(p, calc.cardById(p.cardId)),
+                            : sentence(_paymentLabel(p, calc.cardById(p.cardId))),
                       ),
                       if (o.savings != null)
                         StatTile(
@@ -621,7 +623,10 @@ class PlanDetailScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  if (!p.bought) ...[_ScenariosCard(plan: p, scenarios: calc.planScenarios(p)), const SizedBox(height: 16)],
+                  if (!p.bought) ...[
+                    SectionCard(child: _Comparison(plan: p, scenarios: calc.planScenarios(p))),
+                    const SizedBox(height: 16),
+                  ],
                   SectionCard(
                     title: 'Cronograma',
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -651,14 +656,14 @@ class PlanDetailScreen extends StatelessWidget {
                                       DataCell(
                                         Text(
                                           m.covered > 0.005 ? brl(m.covered) : '—',
-                                          style: TextStyle(color: m.covered > 0.005 ? planColor : null),
+                                          style: TextStyle(color: m.covered > 0.005 ? planColor.ink(context) : null),
                                         ),
                                       ),
                                       DataCell(
                                         Text(
                                           m.charge > 0 ? brl(m.load) : '—',
                                           style: TextStyle(
-                                            color: m.load > 0.005 ? expenseColor : null,
+                                            color: m.load > 0.005 ? expenseColor.ink(context) : null,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
@@ -686,185 +691,436 @@ class PlanDetailScreen extends StatelessWidget {
   }
 }
 
-/// "Posso comprar?" no detalhe do plano.
-class _ScenariosCard extends StatelessWidget {
+/// Opção que o app destaca: a de menor custo entre as que não criam mês no vermelho. No empate, a do plano
+/// atual e depois a de menos parcelas. Null quando nenhuma serve ou quando já é a do plano.
+PlanScenario? recommendedOption(List<PlanScenario> scenarios) {
+  final safe = scenarios.where((x) => !x.causesRed).toList()
+    ..sort((a, b) {
+      final cost = (a.outOfPocket * 100).round().compareTo((b.outOfPocket * 100).round());
+      if (cost != 0) return cost;
+      if (a.isCurrent != b.isCurrent) return a.isCurrent ? -1 : 1;
+      return a.installments.compareTo(b.installments);
+    });
+  final best = safe.firstOrNull;
+  return best == null || best.isCurrent ? null : best;
+}
+
+/// Nome da opção em duas linhas: a forma e o complemento.
+(String, String) _optionLabel(PlanScenario x) {
+  if (x.usesSavings && x.savingMonths > 0) {
+    return ('Juntar na caixinha', x.installments > 1 ? 'e parcelar em ${x.installments}×' : 'e pagar à vista');
+  }
+  return (x.label, x.installments > 1 ? 'compra parcelada' : 'pagamento único');
+}
+
+String _tightText(PlanScenario x) =>
+    '${x.tightestLeft! < 0 ? 'falta' : 'sobram'} ${brl(x.tightestLeft!.abs())}';
+
+/// Confirma e troca a forma de pagar do plano, com "Desfazer" no aviso.
+Future<void> _useOption(BuildContext context, PurchasePlan plan, PlanScenario x, PlanScenario? current) async {
+  final s = context.read<AppState>();
+  final messenger = ScaffoldMessenger.of(context);
+  final savings = s.calc.savingsOf(plan);
+  final rows = <(String, String, String)>[
+    ('Forma de pagar', current?.label ?? '—', x.label),
+    ('Por mês', current == null ? '—' : brl(current.maxMonthly), brl(x.maxMonthly)),
+    ('Do seu bolso', current == null ? '—' : brl(current.outOfPocket), brl(x.outOfPocket)),
+    if (x.tightestMonth != null)
+      (
+        'Mês mais apertado',
+        current?.tightestMonth == null ? '—' : '${current!.tightestMonth!.shortLabel}: ${_tightText(current)}',
+        '${x.tightestMonth!.shortLabel}: ${_tightText(x)}',
+      ),
+  ];
+  final note = x.usesSavings && savings == null
+      ? 'O app cria a "Caixinha ${plan.name}" em Investimentos, com aporte planejado de ${brl(x.monthlySaving)} por mês.'
+      : !x.usesSavings && savings != null
+      ? '"${savings.name}" continua em Investimentos com o que já tem e deixa de ter aporte planejado.'
+      : null;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) {
+      final t = Theme.of(c).textTheme;
+      final muted = Theme.of(c).colorScheme.onSurfaceVariant;
+      return AlertDialog(
+        title: Text('Mudar "${plan.name}"?'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (label, before, after) in rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: t.bodySmall?.copyWith(color: muted)),
+                        Text(after, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                        if (before != after) Text('antes: $before', style: t.bodySmall?.copyWith(color: muted)),
+                      ],
+                    ),
+                  ),
+                if (note != null) Text(note),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Usar esta opção')),
+        ],
+      );
+    },
+  );
+  if (ok != true) return;
+  final undo = s.applyPlanOption(plan, installments: x.installments, useSavings: x.usesSavings);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text('"${plan.name}" agora é: ${x.label.toLowerCase()}'),
+        duration: const Duration(seconds: 8),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () {
+            if (!undo()) {
+              messenger.showSnackBar(const SnackBar(content: Text('Os dados já mudaram depois disso. Nada foi desfeito.')));
+            }
+          },
+        ),
+      ),
+    );
+}
+
+/// "Posso comprar?": o veredito do plano e a tabela para comparar e trocar a forma de pagar.
+class _Comparison extends StatelessWidget {
   final PurchasePlan plan;
   final List<PlanScenario> scenarios;
-  const _ScenariosCard({required this.plan, required this.scenarios});
+  const _Comparison({required this.plan, required this.scenarios});
 
   @override
   Widget build(BuildContext context) {
-    return SectionCard(
-      title: 'Posso comprar?',
+    final t = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final best = recommendedOption(scenarios);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Text('Posso comprar?', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            if (best != null) const Pill('1 opção recomendada', color: incomeColor, icon: Icons.auto_awesome_outlined),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _PlanTips(scenarios: scenarios, best: best),
+        const SizedBox(height: 18),
+        Text('Compare as formas de pagar', style: t.titleSmall?.copyWith(fontSize: 15, fontWeight: FontWeight.w700)),
+        Text(
+          'Trocar a forma muda o seu plano, com confirmação antes.',
+          style: t.bodySmall?.copyWith(color: muted),
+        ),
+        const SizedBox(height: 8),
+        _ScenarioTable(plan: plan, scenarios: scenarios, best: best),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(onPressed: () => _showHow(context), child: const Text('Como calculamos?')),
+        ),
+      ],
+    );
+  }
+
+  void _showHow(BuildContext context) {
+    final rate = context.read<AppState>().calc.savingsOf(plan)?.expectedAnnualRate ?? defaultSavingsRate;
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Como calculamos'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (term, text) in [
+                  ('Por mês', 'A maior saída extra num mês: aporte na caixinha ou parcela.'),
+                  ('Do seu bolso', 'O que sai da sua conta, já sem o rendimento da caixinha e o que você guardou até hoje.'),
+                  ('Mês mais apertado', 'Quanto sobra ou falta no mês (receitas menos saídas previstas), já contando a compra.'),
+                  (
+                    'Juntar na caixinha',
+                    'O aporte necessário para ter o valor na data prevista, rendendo ${pct(rate)} ao ano.',
+                  ),
+                  (
+                    'Recomendado',
+                    'A opção que menos sai do seu bolso entre as que não deixam no vermelho um mês que fecharia no azul.',
+                  ),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: '$term. ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          TextSpan(text: text),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
+      ),
+    );
+  }
+}
+
+/// As conclusões do "Posso comprar?": se o plano cabe, a opção recomendada e o rendimento da caixinha.
+class _PlanTips extends StatelessWidget {
+  final List<PlanScenario> scenarios;
+  final PlanScenario? best;
+  const _PlanTips({required this.scenarios, required this.best});
+
+  @override
+  Widget build(BuildContext context) {
+    final current = scenarios.where((x) => x.isCurrent).firstOrNull;
+    final interest = scenarios.where((x) => x.usesSavings).fold(0.0, (a, x) => math.max(a, x.interest));
+    final cheaper = best != null && current != null && best!.outOfPocket < current.outOfPocket - 0.005;
+
+    final tips = <(bool, String)>[
+      if (current != null && current.tightestMonth != null)
+        if (current.causesRed)
+          (false, 'No seu plano, ${current.tightestMonth!.name} fecha no vermelho em ${brl(-current.tightestLeft!)}.')
+        else if (current.alreadyRed)
+          (
+            false,
+            '${current.tightestMonth!.label} já fica no vermelho em ${brl(-current.tightestBase!)} sem esta compra, '
+                'por causa de outros gastos e planos. Com ela, falta ${brl(-current.tightestLeft!)}.',
+          )
+        else
+          (true, 'Seu plano cabe no orçamento: nenhum mês fica no vermelho.'),
+      if (best != null)
+        (
+          true,
+          '${cheaper ? 'Há uma opção mais barata' : 'Há uma opção'}'
+              '${current?.causesRed ?? true ? '${cheaper ? ' e' : ''} sem mês no vermelho' : ''}: '
+              '${best!.label.toLowerCase()} (${brl(best!.outOfPocket)} do seu bolso).',
+        ),
+      if (interest >= 1) (true, 'Guardando na caixinha, o rendimento paga até ${brl(interest)} da compra.'),
+      if (scenarios.every((x) => x.causesRed))
+        (false, 'Todas as opções deixam algum mês no vermelho. Adiar a compra ou reduzir o valor muda a conta.'),
+    ];
+    final color = tips.any((x) => !x.$1) ? debtColor : incomeColor;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(
+        color: color.soft(context),
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _PlanTips(scenarios: scenarios),
-          const SizedBox(height: 4),
-          _ScenarioTable(plan: plan, scenarios: scenarios),
+          for (final (good, text) in tips)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    good ? Icons.check : Icons.warning_amber_rounded,
+                    size: 18,
+                    color: (good ? incomeColor : debtColor).ink(context),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(text, style: TextStyle(fontWeight: good ? null : FontWeight.w600))),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// As conclusões do "Posso comprar?": se o plano cabe, a opção mais barata que cabe e o rendimento da caixinha.
-class _PlanTips extends StatelessWidget {
-  final List<PlanScenario> scenarios;
-  const _PlanTips({required this.scenarios});
-
-  @override
-  Widget build(BuildContext context) {
-    final current = scenarios.where((x) => x.isCurrent).firstOrNull;
-    // "Seguro" = não deixa no vermelho nenhum mês que, sem a compra, fecharia no azul.
-    final safe = scenarios.where((x) => !x.causesRed).toList()..sort((a, b) => a.outOfPocket.compareTo(b.outOfPocket));
-    final best = safe.firstOrNull;
-    final interest = scenarios.where((x) => x.usesSavings).fold(0.0, (a, x) => math.max(a, x.interest));
-
-    final tips = <(bool, String)>[
-      if (current != null)
-        if (current.causesRed)
-          (false, 'No seu plano, ${current.tightestMonth!.label} fica no vermelho (${brl(current.tightestLeft!)}).')
-        else if (current.alreadyRed)
-          (
-            false,
-            '${current.tightestMonth!.label} já fica no vermelho sem esta compra (${brl(current.tightestBase!)}), '
-                'por causa de outros gastos e planos. Com ela: ${brl(current.tightestLeft!)}.',
-          )
-        else
-          (true, 'Seu plano cabe no orçamento: nenhum mês fica no vermelho.'),
-      if (best != null && !best.isCurrent)
-        (
-          true,
-          'Mais barato sem deixar nenhum mês no vermelho: ${best.label.toLowerCase()} (${brl(best.outOfPocket)} do seu bolso).',
-        ),
-      if (interest >= 1) (true, 'Guardando na caixinha, o rendimento paga até ${brl(interest)} da compra.'),
-      if (safe.isEmpty) (false, 'Todas as opções deixam algum mês no vermelho. Considere adiar a compra ou reduzir o valor.'),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final tip in tips)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  tip.$1 ? Icons.check_circle_outline : Icons.warning_amber_rounded,
-                  size: 18,
-                  color: tip.$1 ? incomeColor : debtColor,
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: Text(tip.$2)),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Tabela "Compare as formas de pagar".
+/// Tabela "Compare as formas de pagar", com o plano atual marcado e "Usar" nas outras linhas.
+/// Sem largura, cada forma vira um bloco.
 class _ScenarioTable extends StatelessWidget {
   final PurchasePlan plan;
   final List<PlanScenario> scenarios;
-  const _ScenarioTable({required this.plan, required this.scenarios});
+  final PlanScenario? best;
+  const _ScenarioTable({required this.plan, required this.scenarios, required this.best});
+
+  static const _flex = [27, 14, 16, 17, 16, 18];
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final small = t.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final current = scenarios.where((x) => x.isCurrent).firstOrNull;
+    final line = BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6));
+
+    Widget two(String value, String? sub, {Color? color, Color? subColor}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columnSpacing: 24,
-            headingRowHeight: 40,
-            dataRowMinHeight: 44,
-            dataRowMaxHeight: 56,
-            headingTextStyle: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
-            columns: const [
-              DataColumn(label: Text('Forma de pagar')),
-              DataColumn(label: Text('Por mês'), numeric: true),
-              DataColumn(label: Text('Período')),
-              DataColumn(label: Text('Do seu bolso'), numeric: true),
-              DataColumn(label: Text('Mês mais apertado')),
-            ],
-            rows: [
-              for (final x in scenarios)
-                DataRow(
-                  color: x.isCurrent ? WidgetStatePropertyAll(planColor.withValues(alpha: 0.08)) : null,
-                  cells: [
-                    DataCell(
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(x.label, style: TextStyle(fontWeight: x.isCurrent ? FontWeight.w700 : FontWeight.w500)),
-                          if (x.isCurrent)
-                            Text(
-                              'Seu plano',
-                              style: t.labelSmall?.copyWith(color: planColor, fontWeight: FontWeight.w600),
-                            ),
-                        ],
-                      ),
-                    ),
-                    DataCell(Text(x.maxMonthly > 0 ? brl(x.maxMonthly) : '—')),
-                    DataCell(Text(_period(x.firstMonth, x.lastMonth))),
-                    DataCell(
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(brl(x.outOfPocket)),
-                          if (x.interest >= 1)
-                            Text('rendimento ${brl(x.interest)}', style: t.labelSmall?.copyWith(color: incomeColor)),
-                          if (x.alreadySaved >= 1) Text('+ ${brl(x.alreadySaved)} já guardado', style: t.labelSmall),
-                        ],
-                      ),
-                    ),
-                    DataCell(
-                      x.tightestMonth == null
-                          ? const Text('—')
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  x.tightestLeft! < 0
-                                      ? '${x.tightestMonth!.shortLabel}: falta ${brl(-x.tightestLeft!)}'
-                                      : '${x.tightestMonth!.shortLabel}: sobram ${brl(x.tightestLeft!)}',
-                                  style: TextStyle(
-                                    color: x.causesRed ? expenseColor : (x.tightestLeft! < 0 ? debtColor : incomeColor),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                if (x.alreadyRed) Text('já negativo sem a compra', style: t.labelSmall),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '"Do seu bolso" já desconta o rendimento da caixinha e o que você guardou até hoje. '
-          'Por mês: a maior saída extra num mês (aporte na caixinha ou parcela). '
-          'Mês mais apertado: quanto sobra ou falta no mês (receitas − saídas previstas) já contando a compra. '
-          '"Juntar na caixinha" calcula o aporte para ter o valor na data prevista, rendendo '
-          '${pct(context.read<AppState>().calc.savingsOf(plan)?.expectedAnnualRate ?? defaultSavingsRate)} ao ano.',
-          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
+        Text(value, style: TextStyle(fontWeight: FontWeight.w600, color: color)),
+        if (sub != null) Text(sub, style: small?.copyWith(color: subColor)),
       ],
+    );
+
+    List<Widget> cells(PlanScenario x) {
+      final (title, sub) = _optionLabel(x);
+      return [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (x.isCurrent) Pill('Seu plano', color: scheme.onSurfaceVariant),
+                if (x == best) const Pill('Recomendado', color: incomeColor),
+              ],
+            ),
+            Text(sub, style: small),
+          ],
+        ),
+        two(
+          x.maxMonthly > 0 ? brl(x.maxMonthly) : '—',
+          x.maxMonthly > 0 ? (x.impact.length == 1 ? 'uma vez' : 'por mês') : null,
+        ),
+        Text(_period(x.firstMonth, x.lastMonth)),
+        two(
+          brl(x.outOfPocket),
+          x.interest >= 1
+              ? 'rendimento ${brl(x.interest)}'
+              : x.alreadySaved >= 1
+              ? '+ ${brl(x.alreadySaved)} já guardado'
+              : null,
+          subColor: x.interest >= 1 ? incomeColor.ink(context) : null,
+        ),
+        x.tightestMonth == null
+            ? const Text('—')
+            : two(
+                _tightText(x),
+                '${x.tightestMonth!.shortLabel}${x.alreadyRed ? ', já no vermelho' : ''}',
+                color: (x.causesRed
+                        ? expenseColor
+                        : x.tightestLeft! < 0
+                        ? debtColor
+                        : incomeColor)
+                    .ink(context),
+              ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: x.isCurrent
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check, size: 18, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Text('Em uso', style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                )
+              : x == best
+              ? FilledButton(
+                  onPressed: () => _useOption(context, plan, x, current),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14)),
+                  child: const Text('Usar esta opção', maxLines: 1),
+                )
+              : TextButton(
+                  onPressed: () => _useOption(context, plan, x, current),
+                  child: Text('Usar', semanticsLabel: 'Usar ${x.label}'),
+                ),
+        ),
+      ];
+    }
+
+    Widget framed(PlanScenario x, Widget child) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: x == best
+            ? incomeColor.softFor(Theme.of(context).brightness).withValues(alpha: 0.1)
+            : x.isCurrent
+            ? scheme.secondaryContainer.withValues(alpha: 0.6)
+            : null,
+        border: Border(top: line),
+      ),
+      child: child,
+    );
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth < 860) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final x in scenarios)
+                framed(x, () {
+                  final v = cells(x);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [Expanded(child: v[0]), v[5]]),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 8,
+                        children: [
+                          for (final (label, i) in const [('Por mês', 1), ('Período', 2), ('Do seu bolso', 3), ('Mês mais apertado', 4)])
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [Text(label, style: small), v[i]],
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                }()),
+            ],
+          );
+        }
+        Widget row(List<Widget> v) => Row(
+          children: [
+            for (final (i, w) in v.indexed) ...[if (i > 0) const SizedBox(width: 12), Expanded(flex: _flex[i], child: w)],
+          ],
+        );
+        final head = small?.copyWith(fontWeight: FontWeight.w600);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: row([
+                for (final h in ['Forma de pagamento', 'Por mês', 'Período', 'Do seu bolso', 'Mês mais apertado', ''])
+                  Text(h, style: head),
+              ]),
+            ),
+            for (final x in scenarios) framed(x, row(cells(x))),
+          ],
+        );
+      },
     );
   }
 }
+
 /// Formulário do plano de compra.
 class PlanForm extends StatefulWidget {
   final PurchasePlan? plan;

@@ -54,15 +54,15 @@ void main() {
     addTearDown(tester.view.reset);
     final (s, result) = await open(tester, const Size(1300, 1400));
 
-    expect(find.text('Importar extrato'), findsOneWidget);
+    expect(find.text('Importar dados'), findsOneWidget);
     expect(find.textContaining('Lido como extrato Santander · 10 lançamentos'), findsOneWidget);
-    expect(find.text('2 lançamentos antes de Dezembro 2026 ficam de fora.'), findsOneWidget);
+    expect(find.text('2 lançamentos antes de dezembro de 2026 ficam de fora.'), findsOneWidget);
     expect(find.text('Confirme: parece algo do app (2)'), findsOneWidget);
     expect(find.text('Saídas novas (0)'), findsNothing);
     expect(find.text('Entradas novas (1)'), findsOneWidget);
     expect(find.text('Já estava no app (1)'), findsOneWidget);
     expect(find.text('Ficam de fora (4)'), findsOneWidget);
-    expect(find.textContaining('Saldo inicial de Dezembro 2026'), findsOneWidget);
+    expect(find.textContaining('Saldo inicial de dezembro de 2026'), findsOneWidget);
     expect(find.text('No app: ainda não informado.'), findsOneWidget);
     expect(find.textContaining('Parece Energia (conta fixa'), findsOneWidget);
     expect(find.text('Sem resposta'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
     expect(s.data.expenses, hasLength(2)); // nada de gasto novo: Mercado já estava, Energia é a conta fixa
     expect(result(), contains('1 receita importada.'));
     expect(result(), contains('2 contas marcadas como paga ou recebida.'));
-    expect(result(), contains('Saldo inicial de Dezembro 2026 atualizado.'));
+    expect(result(), contains('Saldo inicial de dezembro de 2026 atualizado.'));
     await tester.pump(const Duration(seconds: 1)); // o app salva 300 ms depois de cada mudança
   });
 

@@ -8,7 +8,7 @@ import 'bank_statement.dart';
 import 'importer.dart' show similarDescription;
 
 enum BankStatus {
-  /// Vira lançamento novo (gasto "Sem categoria" ou receita avulsa).
+  /// Vira lançamento novo (gasto ou receita avulsa).
   ready,
 
   /// Parece uma conta, fatura, parcela ou receita cadastrada ainda em aberto. O usuário confirma.
@@ -47,6 +47,9 @@ class BankCandidate {
   /// paga/recebida), false = é outro lançamento (vira lançamento novo).
   bool? isDue;
 
+  /// Categoria do gasto novo, escolhida na revisão. Null = "Sem categoria".
+  Category? category;
+
   BankCandidate({
     required this.line,
     required this.key,
@@ -57,6 +60,7 @@ class BankCandidate {
     this.income,
     this.selected = false,
     this.isDue,
+    this.category,
   });
 
   bool get isIncome => line.amount > 0;
@@ -250,8 +254,8 @@ List<BankCandidate> analyzeBankStatement({
 Expense expenseFromLine(BankCandidate c, {required String bank, required String Function() newId}) => Expense(
   id: newId(),
   description: c.line.title,
-  group: ExpenseGroup.variable,
-  categoryId: Expense.uncategorized,
+  group: c.category?.group ?? ExpenseGroup.variable,
+  categoryId: c.category?.id ?? Expense.uncategorized,
   amount: -c.line.amount,
   date: c.line.date,
   importKey: c.key,

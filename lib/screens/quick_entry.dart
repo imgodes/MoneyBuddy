@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -15,12 +14,14 @@ import 'settings_screen.dart';
 
 enum _Kind { expense, income }
 
-/// Diálogo rápido do botão "Novo lançamento": um gasto à vista ou parcelado no cartão, ou uma receita única.
+/// Captura rápida, em "Novo › Gasto" e "Novo › Receita": um gasto à vista ou parcelado no cartão, ou uma receita única.
 ///
 /// O que não cabe aqui (gasto fixo, parcelamento já em andamento, receita mensal) fica em "Mais opções",
 /// que abre o formulário completo com o que já foi preenchido.
 class QuickEntryForm extends StatefulWidget {
-  const QuickEntryForm({super.key});
+  /// Abre em Receita (item "Receita" do menu "Novo").
+  final bool income;
+  const QuickEntryForm({super.key, this.income = false});
 
   @override
   State<QuickEntryForm> createState() => _QuickEntryFormState();
@@ -32,8 +33,10 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
   final _desc = TextEditingController();
   final _amountFocus = FocusNode();
 
-  _Kind _kind = _Kind.expense;
-  String? _categoryId;
+  late _Kind _kind = widget.income ? _Kind.income : _Kind.expense;
+
+  /// Começa na categoria do último gasto variável lançado; null é "Sem categoria".
+  late String? _categoryId = _lastCategory(context.read<AppState>());
   String? _cardId;
   int _installments = 1;
   DateTime _date = DateUtils.dateOnly(DateTime.now());
@@ -64,6 +67,19 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
         return d != 0 ? d : a.name.compareTo(b.name);
       });
     return cats;
+  }
+
+  /// Categoria do gasto variável lançado por último (a lista guarda a ordem de lançamento). Importados não
+  /// contam: a categoria deles não foi escolha de quem está lançando agora.
+  static String? _lastCategory(AppState s) {
+    final variable = {
+      for (final c in s.data.categories)
+        if (c.group == ExpenseGroup.variable) c.id,
+    };
+    return s.data.expenses.reversed
+        .where((e) => e.importKey == null && e.categoryId != PurchasePlan.categoryId && variable.contains(e.categoryId))
+        .firstOrNull
+        ?.categoryId;
   }
 
   double get _total => parseMoney(_amount.text) ?? 0;
@@ -146,7 +162,6 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
                 ],
               ),
             ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(c, Expense.uncategorized), child: const Text('Sem categoria')),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(c, newCategory),
             child: const Row(children: [Icon(Icons.add, size: 18), SizedBox(width: 8), Text('Nova categoria')]),
@@ -160,7 +175,7 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
       if (cat != null) setState(() => _categoryId = cat.id);
       return;
     }
-    setState(() => _categoryId = picked == Expense.uncategorized ? null : picked);
+    setState(() => _categoryId = picked);
   }
 
   Future<void> _pickDate() async {
@@ -187,8 +202,6 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
     Widget chip({required String text, required bool selected, required VoidCallback onTap, Widget? avatar}) =>
         ChoiceChip(label: Text(text), avatar: avatar, selected: selected, showCheckmark: false, onSelected: (_) => onTap());
 
-    final month = DateFormat('MMM', 'pt_BR').format(_today).replaceAll('.', '');
-    final shortToday = '${_today.day} ${month[0].toUpperCase()}${month.substring(1)}';
     final isOtherDate = _date != _today && _date != _yesterday;
 
     final body = <Widget>[
@@ -205,7 +218,7 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
         controller: _amount,
         focusNode: _amountFocus,
         autofocus: true,
-        style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: _isExpense ? null : incomeColor),
+        style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: _isExpense ? null : incomeColor.ink(context)),
         decoration: InputDecoration(
           labelText: 'Valor',
           hintText: '0,00',
@@ -236,7 +249,7 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            label(ranked.isEmpty ? 'Categoria' : 'Categoria · as que você mais usa'),
+            label(ranked.isEmpty ? 'Categoria' : 'Categoria · começa na última que você usou'),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -246,8 +259,14 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
                     text: c.name,
                     avatar: Icon(Icons.circle, size: 12, color: Color(c.color)),
                     selected: _categoryId == c.id,
-                    onTap: () => setState(() => _categoryId = _categoryId == c.id ? null : c.id),
+                    onTap: () => setState(() => _categoryId = c.id),
                   ),
+                chip(
+                  text: 'Sem categoria',
+                  avatar: const Icon(Icons.help_outline, size: 16),
+                  selected: _categoryId == null,
+                  onTap: () => setState(() => _categoryId = null),
+                ),
                 ActionChip(
                   avatar: const Icon(Icons.more_horiz, size: 18),
                   label: Text(ranked.isEmpty ? 'Escolher ou criar' : 'Outra'),
@@ -255,6 +274,13 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
                 ),
               ],
             ),
+            if (_categoryId == null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Sem categoria, o gasto conta no mês, mas fica em "Precisa de você" até você escolher uma.',
+                style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
           ],
         ),
         Column(
@@ -308,7 +334,7 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              chip(text: 'Hoje, $shortToday', selected: _date == _today, onTap: () => setState(() => _date = _today)),
+              chip(text: 'Hoje, ${dayMonth(_today)}', selected: _date == _today, onTap: () => setState(() => _date = _today)),
               chip(text: 'Ontem', selected: _date == _yesterday, onTap: () => setState(() => _date = _yesterday)),
               chip(
                 text: isOtherDate ? dateBr(_date) : 'Outra data',
@@ -332,7 +358,7 @@ class _QuickEntryFormState extends State<QuickEntryForm> {
             padding: const EdgeInsets.fromLTRB(24, 16, 12, 4),
             child: Row(
               children: [
-                Expanded(child: Text('Novo lançamento', style: t.headlineSmall?.copyWith(fontSize: 22))),
+                Expanded(child: Text(_kind == _Kind.expense ? 'Novo gasto' : 'Nova receita', style: t.headlineSmall?.copyWith(fontSize: 22))),
                 IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close), tooltip: 'Fechar'),
               ],
             ),

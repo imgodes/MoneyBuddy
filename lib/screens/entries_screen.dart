@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../logic/billing.dart';
+import '../logic/categorize.dart';
 import '../logic/finance.dart';
 import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/month.dart';
+import '../widgets/category_picker.dart';
 import '../widgets/common.dart';
-import 'dashboard_cards.dart' show variableColor;
 import 'expense_form.dart';
 import 'import_screen.dart';
 import 'quick_entry.dart';
@@ -18,7 +19,7 @@ import 'tour.dart';
 
 /// Título e subtítulo de Lançamentos no cabeçalho da janela larga.
 (String, String) entriesHeader(YearMonth ym) =>
-    ('Lançamentos', 'Tudo o que entrou e saiu em ${DateFormat('MMMM', 'pt_BR').format(ym.firstDay)}, por categoria');
+    ('Lançamentos', 'Tudo o que entrou e saiu em ${DateFormat('MMMM', 'pt_BR').format(ym.firstDay)}, por categoria.');
 
 /// Mês sem nenhum gasto lançado (fixo ou variável).
 bool _noExpenses(MonthSummary m) =>
@@ -85,6 +86,29 @@ class _EntriesScreenState extends State<EntriesScreen> {
       final ctx = _keys[id]?.currentContext;
       if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 300), alignment: 0.05);
     });
+  }
+
+  /// "Mudar categoria" da barra de seleção: vale para o gasto inteiro (todos os meses e parcelas).
+  Future<void> _categorizeSelected(AppState s) async {
+    final ids = _selected!;
+    final list = s.data.expenses.where((e) => ids.contains(e.id)).toList();
+    if (list.isEmpty) return;
+    final n = list.length;
+    final chosen = await pickCategory(context, title: n == 1 ? 'Nova categoria de "${list.single.description}"' : 'Nova categoria dos $n lançamentos');
+    if (chosen == null || !mounted) return;
+    final before = {for (final e in list) e: (e.categoryId, e.group)};
+    s.categorize(list, chosen);
+    setState(() => _selected = null);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${n == 1 ? '1 lançamento foi' : '$n lançamentos foram'} para ${chosen.name}'),
+          duration: const Duration(seconds: 8),
+          persist: false,
+          action: SnackBarAction(label: 'Desfazer', onPressed: () => s.restoreCategories(before)),
+        ),
+      );
   }
 
   Future<void> _deleteSelected(AppState s) async {
@@ -205,11 +229,11 @@ class _EntriesScreenState extends State<EntriesScreen> {
           );
 
     final list = ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: pagePadding(context),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -224,15 +248,15 @@ class _EntriesScreenState extends State<EntriesScreen> {
                       child: EmptyState(
                         icon: Icons.receipt_long_outlined,
                         tint: variableColor,
-                        title: 'Nenhum gasto em ${ym.label}',
-                        message: 'Registre os gastos do mês ou importe a fatura do cartão. '
+                        title: 'Nenhum gasto em ${ym.name}',
+                        message: 'Registre os gastos do mês ou importe a fatura do cartão ou o extrato da conta. '
                             'Compra no cartão vai sozinha para a fatura certa, pelo dia de fechamento.',
                         action: FilledButton.icon(
                           onPressed: () => showFormSheet(context, const QuickEntryForm()),
                           icon: const Icon(Icons.add),
-                          label: const Text('Novo lançamento'),
+                          label: const Text('Registrar gasto'),
                         ),
-                        secondary: OutlinedButton(onPressed: () => openImport(context), child: const Text('Importar fatura')),
+                        secondary: OutlinedButton(onPressed: () => openImport(context), child: const Text('Importar dados')),
                       ),
                     ),
                   ),
@@ -261,19 +285,33 @@ class _EntriesScreenState extends State<EntriesScreen> {
                   child: Text(
                     sel.ids.isEmpty
                         ? 'Selecione os lançamentos'
-                        : '${sel.ids.length} selecionado(s) · ${brl(sum)} em ${ym.shortLabel}',
+                        : '${sel.ids.length} ${sel.ids.length == 1 ? 'selecionado' : 'selecionados'} · ${brl(sum)} em ${ym.name}',
                     style: t.titleSmall,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: expenseColor),
-                  onPressed: sel.ids.isEmpty ? null : () => _deleteSelected(s),
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('Excluir'),
+                Flexible(
+                  flex: 2,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: sel.ids.isEmpty ? null : () => _categorizeSelected(s),
+                        icon: const Icon(Icons.sell_outlined, size: 18),
+                        label: const Text('Mudar categoria'),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: expenseColor.ink(context)),
+                        onPressed: sel.ids.isEmpty ? null : () => _deleteSelected(s),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Excluir'),
+                      ),
+                      TextButton(onPressed: () => setState(() => _selected = null), child: const Text('Cancelar')),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 8),
-                TextButton(onPressed: () => setState(() => _selected = null), child: const Text('Cancelar')),
               ],
             ),
           ),
@@ -284,7 +322,7 @@ class _EntriesScreenState extends State<EntriesScreen> {
   }
 }
 
-/// Seleção de vários lançamentos (ids dos gastos) para excluir de uma vez.
+/// Seleção de vários lançamentos (ids dos gastos) para categorizar ou excluir de uma vez.
 class _Selection {
   final Set<String> ids;
   final void Function(Iterable<String> ids, bool selected) set;
@@ -391,7 +429,7 @@ class _TabCard extends StatelessWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(cardRadius),
           side: selected
               ? BorderSide(color: scheme.primary, width: 2)
               : BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
@@ -405,7 +443,7 @@ class _TabCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(icon, size: 16, color: color),
+                    Icon(icon, size: 16, color: color.ink(context)),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -549,18 +587,8 @@ class _UncategorizedCardState extends State<_UncategorizedCard> {
   /// Categorizados nesta visita, para mostrar "Em X" com "Desfazer".
   final _done = <_Done>[];
 
-  static String _norm(String d) => d.trim().toLowerCase();
-
   /// Categoria de outro gasto com a mesma descrição, se houver.
-  Category? _suggestion(AppState s, Expense e) {
-    final cats = {for (final c in s.data.categories) c.id: c};
-    for (final x in s.data.expenses.reversed) {
-      if (x.id != e.id && _norm(x.description) == _norm(e.description) && cats.containsKey(x.categoryId)) {
-        return cats[x.categoryId];
-      }
-    }
-    return null;
-  }
+  Category? _suggestion(AppState s, Expense e) => suggestCategory(s.data, e.description, exceptId: e.id);
 
   /// Categorias do grupo, das mais usadas para as menos usadas.
   List<Category> _ranked(AppState s) {
@@ -576,7 +604,7 @@ class _UncategorizedCardState extends State<_UncategorizedCard> {
 
   void _pick(AppState s, Expense e, Category c) {
     final similar = s.data.expenses
-        .where((x) => x.id != e.id && x.isUncategorized && _norm(x.description) == _norm(e.description))
+        .where((x) => x.id != e.id && x.isUncategorized && descriptionKey(x.description) == descriptionKey(e.description))
         .toList();
     final list = [e, ...similar];
     final before = {for (final x in list) x: (x.categoryId, x.group)};
@@ -608,7 +636,7 @@ class _UncategorizedCardState extends State<_UncategorizedCard> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(cardRadius),
           side: BorderSide(color: orphans.isEmpty ? scheme.outlineVariant.withValues(alpha: 0.5) : debtColor),
         ),
         child: Padding(
@@ -634,7 +662,7 @@ class _UncategorizedCardState extends State<_UncategorizedCard> {
                       ),
                       child: Icon(
                         orphans.isEmpty ? Icons.check : Icons.help_outline,
-                        color: orphans.isEmpty ? incomeColor : debtColor,
+                        color: orphans.isEmpty ? incomeColor.ink(context) : debtColor.ink(context),
                       ),
                     ),
                   const SizedBox(width: 12),
@@ -702,13 +730,13 @@ class _UncategorizedCardState extends State<_UncategorizedCard> {
                 _Separated(
                   child: Row(
                     children: [
-                      const Icon(Icons.check_circle, size: 18, color: incomeColor),
+                      Icon(Icons.check_circle, size: 18, color: incomeColor.ink(context)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           '${d.expense.description}: em ${d.category.name}'
                           '${d.similar > 0 ? ' (e mais ${d.similar} ${d.similar == 1 ? 'igual' : 'iguais'})' : ''}',
-                          style: t.bodyMedium?.copyWith(color: incomeColor, fontWeight: FontWeight.w500),
+                          style: t.bodyMedium?.copyWith(color: incomeColor.ink(context), fontWeight: FontWeight.w500),
                         ),
                       ),
                       TextButton(onPressed: () => _undo(s, d), child: const Text('Desfazer')),
@@ -774,11 +802,11 @@ class _CategoryCard extends StatelessWidget {
         ? Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.warning_amber_rounded, size: 18, color: expenseColor),
+              Icon(Icons.warning_amber_rounded, size: 18, color: expenseColor.ink(context)),
               const SizedBox(width: 4),
               Text(
                 'Estourou ${brl(line.actual - line.budget)}',
-                style: t.bodyMedium?.copyWith(color: expenseColor, fontWeight: FontWeight.w500),
+                style: t.bodyMedium?.copyWith(color: expenseColor.ink(context), fontWeight: FontWeight.w500),
               ),
             ],
           )
@@ -804,10 +832,10 @@ class _CategoryCard extends StatelessWidget {
                       Container(
                         width: 40,
                         height: 40,
-                        decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: color.soft(context), shape: BoxShape.circle),
                         child: Icon(
                           c.id == PurchasePlan.categoryId ? Icons.flag_outlined : Icons.label_outline,
-                          color: color,
+                          color: color.ink(context),
                           size: 20,
                         ),
                       ),
@@ -856,7 +884,7 @@ class _CategoryCard extends StatelessWidget {
                         else
                           IconButton(
                             tooltip: 'Editar orçamento',
-                            icon: Icon(Icons.edit_note, color: hasOverride ? brandColor : null),
+                            icon: Icon(Icons.edit_note, color: hasOverride ? brandColor.ink(context) : null),
                             onPressed: () => editCategoryBudget(context, s, c, month),
                           ),
                         IconButton(
@@ -916,7 +944,7 @@ class _EmptyCategories extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Sem lançamentos em ${month.label}', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text('Sem lançamentos em ${month.name}', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             for (final l in lines)
               Row(
@@ -982,7 +1010,7 @@ class _WhereMoneyWent extends StatelessWidget {
                         if (note != null)
                           TextSpan(
                             text: ' · $note',
-                            style: t.bodySmall?.copyWith(color: expenseColor, fontWeight: FontWeight.w500),
+                            style: t.bodySmall?.copyWith(color: expenseColor.ink(context), fontWeight: FontWeight.w500),
                           ),
                       ],
                     ),
@@ -1231,12 +1259,12 @@ class _FixedStatus extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Icon(icon, size: 16, color: color),
+        Icon(icon, size: 16, color: color.ink(context)),
         const SizedBox(width: 4),
         Flexible(
           child: Text(
             text,
-            style: t.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w500),
+            style: t.bodyMedium?.copyWith(color: color.ink(context), fontWeight: FontWeight.w500),
           ),
         ),
       ],
@@ -1275,10 +1303,10 @@ void _entryActions(BuildContext context, AppState s, Occurrence o) {
           ),
           ListTile(
             leading: const Icon(Icons.tune),
-            title: Text('Alterar valor só em ${ym.label}'),
+            title: Text('Alterar valor só em ${ym.name}'),
             onTap: () async {
               Navigator.pop(c);
-              final v = await askMoney(context, 'Valor em ${ym.label}', initial: o.amount);
+              final v = await askMoney(context, 'Valor em ${ym.name}', initial: o.amount);
               if (v != null) s.setExpenseOverride(e, ym, v);
             },
           ),
@@ -1294,7 +1322,7 @@ void _entryActions(BuildContext context, AppState s, Occurrence o) {
           if (e.recurring)
             ListTile(
               leading: const Icon(Icons.event_busy),
-              title: Text('Encerrar a partir de ${ym.label}'),
+              title: Text('Encerrar a partir de ${ym.name}'),
               subtitle: const Text('Mantém os meses anteriores'),
               onTap: () {
                 Navigator.pop(c);
@@ -1334,7 +1362,7 @@ Future<void> editCategoryBudget(BuildContext context, AppState s, Category c, Ye
               contentPadding: EdgeInsets.zero,
               value: onlyThisMonth,
               onChanged: (v) => set(() => onlyThisMonth = v ?? false),
-              title: Text('Só para ${ym.label}'),
+              title: Text('Só para ${ym.name}'),
               subtitle: const Text('Desmarcado: vale para todos os meses'),
             ),
           ],
@@ -1398,7 +1426,7 @@ class _IncomesView extends StatelessWidget {
               EmptyState(
                 icon: Icons.payments_outlined,
                 tint: incomeColor,
-                title: 'Nenhuma receita em ${ym.label}',
+                title: 'Nenhuma receita em ${ym.name}',
                 message: 'Cadastre o salário e outras entradas uma vez: as recorrentes se repetem todo mês '
                     'e entram no Livre para gastar e na projeção do Futuro.',
                 action: FilledButton.icon(
@@ -1530,13 +1558,13 @@ class _IncomeRow extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(received ? Icons.check_circle : Icons.schedule, size: 16, color: received ? incomeColor : investColor),
+            Icon(received ? Icons.check_circle : Icons.schedule, size: 16, color: received ? incomeColor.ink(context) : investColor.ink(context)),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
                 received ? 'Recebido' : 'A receber',
                 overflow: TextOverflow.ellipsis,
-                style: t.bodyMedium?.copyWith(color: received ? incomeColor : investColor, fontWeight: FontWeight.w500),
+                style: t.bodyMedium?.copyWith(color: received ? incomeColor.ink(context) : investColor.ink(context), fontWeight: FontWeight.w500),
               ),
             ),
           ],
@@ -1545,13 +1573,13 @@ class _IncomeRow extends StatelessWidget {
           height: 32,
           child: received
               ? TextButton(onPressed: () => s.toggleDue(i, month), child: const Text('Desfazer'))
-              : OutlinedButton(onPressed: () => s.toggleDue(i, month), child: const Text('Recebi')),
+              : OutlinedButton(onPressed: () => s.toggleDue(i, month), child: const Text('Já recebi')),
         ),
       ],
     );
     final amount = Text(
       '+${brl(i.amountFor(month))}',
-      style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: incomeColor),
+      style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: incomeColor.ink(context)),
     );
     final muted = t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
 
@@ -1611,7 +1639,7 @@ class _WithdrawalRow extends StatelessWidget {
     );
     final amount = Text(
       '+${brl(value)}',
-      style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: incomeColor),
+      style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: incomeColor.ink(context)),
     );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: table ? 12 : 4, vertical: 10),
@@ -1659,10 +1687,10 @@ void _incomeActions(BuildContext context, AppState s, Income i, YearMonth ym) {
           if (i.recurring)
             ListTile(
               leading: const Icon(Icons.tune),
-              title: Text('Alterar valor só em ${ym.label}'),
+              title: Text('Alterar valor só em ${ym.name}'),
               onTap: () async {
                 Navigator.pop(c);
-                final v = await askMoney(context, 'Valor em ${ym.label}', initial: i.amountFor(ym));
+                final v = await askMoney(context, 'Valor em ${ym.name}', initial: i.amountFor(ym));
                 if (v != null) {
                   i.overrides[ym.key] = v;
                   s.upsertIncome(i);

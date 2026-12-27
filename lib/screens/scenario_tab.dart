@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -371,7 +370,7 @@ class _PrepayRow extends StatelessWidget {
           const SizedBox(width: 8),
           existing != null
               ? OutlinedButton(onPressed: () => editAdjustment(context, existing), child: const Text('Editar'))
-              : FilledButton.tonal(
+              : TextButton(
                   onPressed: () async {
                     final r = await showDialog<Adjustment>(
                       context: context,
@@ -832,7 +831,7 @@ class _PrepayDialogState extends State<_PrepayDialog> {
                       ? 'Atenção: fica ${brl(-saving)} mais caro do que pagar normalmente.'
                       : 'Sem desconto: só antecipa o pagamento.',
                   style: TextStyle(
-                    color: saving > 0.005 ? incomeColor : (saving < -0.005 ? expenseColor : null),
+                    color: saving > 0.005 ? incomeColor.ink(context) : (saving < -0.005 ? expenseColor.ink(context) : null),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -893,8 +892,8 @@ class _AmortizeDialogState extends State<_AmortizeDialog> {
   /// Por que o mês escolhido não serve, ou null.
   String? _monthError(Debt d) {
     if (_from < YearMonth.now()) return 'Escolha este mês ou um mês à frente.';
-    if (_from < d.firstMonth) return 'O financiamento começa em ${d.firstMonth.label}.';
-    if (_from >= d.lastMonth) return 'A última parcela é a de ${d.lastMonth.label}: escolha um mês antes.';
+    if (_from < d.firstMonth) return 'O financiamento começa em ${d.firstMonth.name}.';
+    if (_from >= d.lastMonth) return 'A última parcela é a de ${d.lastMonth.name}: escolha um mês antes.';
     if (_every > 0 && _until != null && _until! < _from) return 'O último mês precisa vir depois do primeiro.';
     return null;
   }
@@ -1103,7 +1102,7 @@ class _ChoiceCard extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(value, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600, color: color)),
+                  child: Text(value, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600, color: color.ink(context))),
                 ),
                 Text(label, style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 6),
@@ -1120,8 +1119,6 @@ class _ChoiceCard extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Resultado
 
-/// "dezembro de 2026".
-String monthYearLabel(YearMonth ym) => DateFormat("MMMM 'de' y", 'pt_BR').format(ym.firstDay);
 
 /// "Mês a mês": como o período termina, o gráfico de cada mês e a tabela do que entra, sai, sobra e fica em conta, já com o cenário.
 class ScenarioTable extends StatefulWidget {
@@ -1161,19 +1158,19 @@ class _ScenarioTableState extends State<ScenarioTable> {
       ],
     ].join(', ');
     final note = !on
-        ? 'Em ${monthYearLabel(sim.month)} você termina com ${brl(sim.cash)} em conta e ${brl(sim.invested)} investidos.'
-        : 'No cenário, ${monthYearLabel(sim.month)} termina com ${brl(sim.cash)} em conta. '
+        ? 'Em ${sim.month.name} você termina com ${brl(sim.cash)} em conta e ${brl(sim.invested)} investidos.'
+        : 'No cenário, ${sim.month.name} termina com ${brl(sim.cash)} em conta. '
               '${same ? 'Igual à projeção atual.' : 'Comparado à projeção atual: $changes${dOwed.abs() < 0.005 ? ' e' : '. Somando tudo,'} ${signed(dWorth)} de patrimônio.'} '
               'Sobra média: ${brl(cmp.scenarioAvgNet)} por mês (atual: ${brl(cmp.baseAvgNet)}).';
     final cashWarning = neg != null
-        ? 'O dinheiro em conta fica negativo em ${monthYearLabel(neg.month)}'
+        ? 'O dinheiro em conta fica negativo em ${neg.month.name}'
               '${!on || baseNeg?.month == neg.month
                   ? '.'
                   : baseNeg == null
                   ? ' (sem o cenário, não fica).'
-                  : ' (sem o cenário, em ${monthYearLabel(baseNeg.month)}).'}'
+                  : ' (sem o cenário, em ${baseNeg.month.name}).'}'
         : on && baseNeg != null
-        ? 'No cenário, o dinheiro em conta deixa de ficar negativo (sem ele, fica em ${monthYearLabel(baseNeg.month)}).'
+        ? 'No cenário, o dinheiro em conta deixa de ficar negativo (sem ele, fica em ${baseNeg.month.name}).'
         : null;
 
     const width = IntrinsicColumnWidth(flex: 1);
@@ -1210,7 +1207,7 @@ class _ScenarioTableState extends State<ScenarioTable> {
         if (cashWarning != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(cashWarning, style: t.bodyMedium?.copyWith(color: neg != null ? expenseColor : incomeColor)),
+            child: Text(cashWarning, style: t.bodyMedium?.copyWith(color: neg != null ? expenseColor.ink(context) : incomeColor.ink(context))),
           ),
         const SizedBox(height: 16),
         LayoutBuilder(
@@ -1276,17 +1273,17 @@ class _ScenarioTableState extends State<ScenarioTable> {
                           DataCell(
                             Text(
                               r.net < 0 ? '−${brl(-r.net)}' : brl(r.net),
-                              style: TextStyle(color: r.net < 0 ? expenseColor : incomeColor, fontWeight: FontWeight.w600),
+                              style: TextStyle(color: r.net < 0 ? expenseColor.ink(context) : incomeColor.ink(context), fontWeight: FontWeight.w600),
                             ),
                           ),
                           if (on)
                             DataCell(
                               Text(
                                 diff.abs() < 0.005 ? '—' : signed(diff),
-                                style: TextStyle(color: diff.abs() < 0.005 ? muted : (diff > 0 ? incomeColor : expenseColor)),
+                                style: TextStyle(color: diff.abs() < 0.005 ? muted : (diff > 0 ? incomeColor.ink(context) : expenseColor.ink(context))),
                               ),
                             ),
-                          DataCell(Text(brl(r.cash), style: TextStyle(color: r.cash < 0 ? expenseColor : null))),
+                          DataCell(Text(brl(r.cash), style: TextStyle(color: r.cash < 0 ? expenseColor.ink(context) : null))),
                         ],
                       );
                     }(),

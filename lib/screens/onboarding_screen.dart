@@ -371,7 +371,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: FilledButton.tonalIcon(
             onPressed: () => openImport(context),
             icon: const Icon(Icons.upload_file),
-            label: const Text('Importar fatura'),
+            label: const Text('Importar fatura ou extrato'),
           ),
         ),
         const SizedBox(height: 12),
@@ -589,7 +589,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           Text(
             value,
-            style: TextStyle(color: color, fontWeight: FontWeight.w500),
+            style: TextStyle(color: color?.ink(context), fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -646,7 +646,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             width: 56,
             height: 56,
             decoration: BoxDecoration(color: incomeColor.withValues(alpha: 0.15), shape: BoxShape.circle),
-            child: const Icon(Icons.check_circle, size: 32, color: incomeColor),
+            child: Icon(Icons.check_circle, size: 32, color: incomeColor.ink(context)),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -938,7 +938,7 @@ class _InvoiceMonth extends StatelessWidget {
           Icon(
             imported > 0 ? Icons.check_circle : Icons.radio_button_unchecked,
             size: 18,
-            color: imported > 0 ? incomeColor : scheme.outline,
+            color: imported > 0 ? incomeColor.ink(context) : scheme.outline,
           ),
           const SizedBox(width: 8),
           Expanded(

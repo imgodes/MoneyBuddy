@@ -14,7 +14,7 @@ class ExpenseForm extends StatefulWidget {
   final ExpenseGroup initialGroup;
   final String? initialCategoryId;
 
-  /// Gasto novo já preenchido (vindo do "Novo lançamento" rápido). O valor é o total da compra.
+  /// Gasto novo já preenchido (vindo da captura rápida). O valor é o total da compra.
   final Expense? draft;
 
   const ExpenseForm({
@@ -97,9 +97,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
     final b = StringBuffer();
     if (card != null) {
       b.write('Entra na fatura ${card.name} que vence em ${dateBr(dueDateFor(first, card))}');
-      if (card.paysMonthBefore) b.write(' (você paga em ${dateBr(payDateFor(first, card))}, então conta em ${first.label})');
+      if (card.paysMonthBefore) b.write(' (você paga em ${dateBr(payDateFor(first, card))}, então conta em ${first.name})');
     } else {
-      b.write('Sai do caixa em ${first.label}');
+      b.write('Sai do caixa em ${first.name}');
     }
     if (_recurring) {
       b.write(', e repete todo mês${_endMonth != null ? ' até ${_endMonth!.shortLabel}' : ''}.');
@@ -288,7 +288,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Já estou pagando este parcelamento'),
-            subtitle: Text('Informe em qual parcela está em ${s.selectedMonth.label}'),
+            subtitle: Text('Informe em qual parcela está em ${s.selectedMonth.name}'),
             value: _alreadyStarted,
             onChanged: (v) => setState(() => _alreadyStarted = v),
           ),
@@ -308,7 +308,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
           ),
         if (_recurring)
           Row(children: [
-            Expanded(child: Text(_endMonth == null ? 'Sem data para terminar' : 'Termina em ${_endMonth!.label}')),
+            Expanded(child: Text(_endMonth == null ? 'Sem data para terminar' : 'Termina em ${_endMonth!.name}')),
             TextButton(
               onPressed: () async {
                 final m = await pickMonth(context, _endMonth ?? s.selectedMonth.add(11), title: 'Último mês');
@@ -339,7 +339,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
 class IncomeForm extends StatefulWidget {
   final Income? income;
 
-  /// Receita nova já preenchida (vinda do "Novo lançamento" rápido).
+  /// Receita nova já preenchida (vinda da captura rápida).
   final Income? draft;
   const IncomeForm({super.key, this.income, this.draft});
 

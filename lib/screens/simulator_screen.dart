@@ -216,7 +216,7 @@ class _IndependenceTabState extends State<_IndependenceTab> {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(children: [
-          Icon(ok ? Icons.beach_access : Icons.flag_outlined, color: ok ? incomeColor : debtColor, size: 32),
+          Icon(ok ? Icons.beach_access : Icons.flag_outlined, color: ok ? incomeColor.ink(context) : debtColor.ink(context), size: 32),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

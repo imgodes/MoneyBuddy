@@ -37,15 +37,14 @@ class YearMonth implements Comparable<YearMonth> {
 
   String get key => '$year-${month.toString().padLeft(2, '0')}';
 
-  String get label {
-    final s = DateFormat('MMMM yyyy', 'pt_BR').format(firstDay);
-    return s[0].toUpperCase() + s.substring(1);
-  }
+  /// Para títulos e para o começo de uma frase: "Dezembro de 2026".
+  String get label => name[0].toUpperCase() + name.substring(1);
 
-  String get shortLabel {
-    final s = DateFormat('MMM/yy', 'pt_BR').format(firstDay).replaceAll('.', '');
-    return s[0].toUpperCase() + s.substring(1);
-  }
+  /// Para o meio de uma frase: "dezembro de 2026".
+  String get name => DateFormat("MMMM 'de' yyyy", 'pt_BR').format(firstDay);
+
+  /// Para tabelas, etiquetas, eixos e linhas do tempo: "dez/26".
+  String get shortLabel => DateFormat('MMM/yy', 'pt_BR').format(firstDay).replaceAll('.', '');
 
   bool operator <(YearMonth o) => index < o.index;
   bool operator <=(YearMonth o) => index <= o.index;

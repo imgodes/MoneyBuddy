@@ -5,22 +5,24 @@ O que cada tela faz, em detalhe. As capturas das telas estão no [README](../REA
 ## Primeiro uso
 
 - **Assistente inicial**: quem abre o app sem nenhum dado escolhe por onde começar. **Começar de hoje** pede o saldo inicial do mês, a renda, os cartões, as contas fixas e as dívidas. **Trazer meses anteriores** começa num mês passado, para importar faturas antigas e ver o saldo de hoje calculado. Cada etapa grava ao continuar, e **Fazer depois** leva direto ao Início.
-- **Explorar com dados de exemplo**: abre o app com dados fictícios para conhecer as telas. Um aviso no topo lembra que nada ali é seu, e **Começar com meus dados** apaga o exemplo e volta ao assistente.
+- **Explorar com dados de exemplo**: abre o app com dados fictícios para conhecer as telas. Um aviso no topo lembra que nada ali é seu, e **Começar com meus dados** apaga o exemplo e volta ao assistente. Se você esconder o aviso, uma marca de dados de exemplo continua à vista.
 - **Primeiros passos**: uma lista no Início com o que falta para montar o mês (saldo inicial, renda, contas fixas, cartões, fatura e orçamento). Cada passo se marca sozinho quando o dado existe. Dá para esconder por agora ou marcar **Já conheço tudo**.
-- **Balões de ajuda**: na primeira visita a cada tela, um tour curto destaca as partes principais. **Como usar esta tela**, no topo, abre de novo a qualquer hora; em Configurações dá para desligar e rever o tour.
+- **Balões de ajuda**: na primeira visita a cada tela, um tour curto destaca as partes principais. **Como usar esta tela**, no topo, abre de novo a qualquer hora; em Configurações dá para desligar os balões ou mostrá-los de novo em todas as telas.
 - **Ícones ⓘ**: ao lado de alguns termos (Livre para gastar, Saúde financeira, Sobra e Em conta no Futuro), explicam como o valor é calculado ao passar o mouse ou clicar.
 
 ## Início
 
-A visão geral do mês selecionado. O menu lateral é dividido em grupos (**Dia a dia**, **Patrimônio** e **Planejamento**), com o botão **Novo lançamento** no topo e **Importar fatura** e **Configurações** no rodapé. A Agenda mostra quantas contas estão atrasadas ou vencem hoje, e Lançamentos mostra quantos lançamentos do mês estão sem categoria.
+A visão geral do mês selecionado.
 
-O botão **Novo lançamento** abre um diálogo rápido: escolha **Gasto** ou **Receita**, digite o valor e a descrição, toque na categoria (as que você mais usa aparecem primeiro), na forma de pagamento e no dia (**Hoje**, **Ontem** ou outra data). No cartão, ele mostra em qual fatura a compra entra e deixa escolher as parcelas: o valor digitado é o total, dividido entre elas. **Salvar e adicionar outro** mantém o diálogo aberto para o próximo. Gasto fixo, parcelamento já em andamento ou receita que se repete: **Mais opções** abre o formulário completo com o que você já digitou.
+O **menu lateral** é dividido em grupos (**Dia a dia**, **Patrimônio** e **Planejamento**), com o botão **Novo** no topo e **Importar dados** e **Configurações** no rodapé. Em janelas médias ele fica estreito, com o nome embaixo de cada ícone; abaixo de 900 px, vira uma barra embaixo com Início, Agenda, Lançamentos e **Mais**, que abre as outras telas. A Agenda mostra quantas contas estão atrasadas ou vencem hoje, e Lançamentos mostra quantos lançamentos do mês estão sem categoria.
 
-- **Livre para gastar**: o saldo inicial do mês mais as entradas, menos tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria, as dívidas e a meta de investimentos), com o valor por dia até o fim do mês. É o mesmo valor do "Fim do mês previsto". Embaixo, como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra. Em mês encerrado, mostra quanto sobrou.
+O botão **Novo** abre um menu com **Gasto**, **Receita**, **Conta fixa**, **Dívida**, **Investimento** e **Plano de compra**. Gasto e Receita abrem um diálogo rápido: digite o valor e a descrição, toque na categoria (começa na última que você usou; **Sem categoria** também é uma opção), na forma de pagamento e no dia (**Hoje**, **Ontem** ou outra data). No cartão, ele mostra em qual fatura a compra entra e deixa escolher as parcelas: o valor digitado é o total, dividido entre elas. **Salvar e adicionar outro** mantém o diálogo aberto para o próximo. **Mais opções** abre o formulário completo com o que você já digitou.
+
+- **Livre para gastar**: o saldo inicial do mês mais as entradas, menos tudo o que está previsto sair (o maior entre o orçado e o gasto de cada categoria, as dívidas e a meta de investimentos). É o mesmo valor do "Fim do mês previsto". Embaixo, como as entradas do mês se dividem entre fixos, variáveis, dívidas, investimentos e o que sobra. Em mês encerrado, mostra quanto sobrou.
 - **Entrou, saiu e na conta agora**: receitas (e resgates das caixinhas), gastos comparados com o orçado e o saldo real, com o saldo previsto para o fim do mês. Toque em **Na conta agora** ou em **Ainda falta sair** para ver o que o previsto ainda conta como saída e tirar o que você não vai mais gastar.
 - **Saldo inicial**: quanto havia na conta no início do mês (toque para informar). É o único saldo que você informa: o **Na conta agora**, os meses seguintes e a projeção do Futuro são calculados a partir dele. Se você informar um valor diferente do calculado pelo mês anterior, o app avisa a diferença.
-- **Precisa de você**: contas atrasadas ou que vencem nos próximos 7 dias, com o botão **Paguei** (e **Desfazer**), e os lançamentos sem categoria, com o botão **Categorizar**.
-- **Saúde financeira**: nota de 0 a 100 com dicas (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
+- **Precisa de você**: contas atrasadas ou que vencem nos próximos 7 dias, com o botão **Já paguei** (e **Desfazer**), e os gastos sem categoria, com o botão **Categorizar**. Mostra os cinco primeiros; o resto está na Agenda.
+- **Saúde financeira**: nota de 0 a 100 com o próximo passo e o porquê (quanto da renda vai para gastos e dívidas, categorias estouradas, quanto dá para investir).
 - **Orçamento do mês** por grupo (fixos, variáveis, dívidas e investimentos), com quanto ainda resta ou quanto passou.
 - **Orçamento por categoria**: cada categoria, mais dívidas e investimentos, com o gasto, o orçado que ainda resta e o que passou do orçado. Mostra a de maior peso no mês e a mais estourada, e pode ser ordenado por peso ou por estouro.
 - **Para onde vai o dinheiro**: gráfico por categoria.
@@ -33,16 +35,16 @@ Também tem tema escuro, que acompanha o sistema (ou escolha em Configurações)
 
 Agenda do mês para não esquecer nenhuma conta (e para quem divide as contas da casa acompanhar), ordenada pelo que precisa de atenção primeiro:
 
-- **Grupos por urgência**: atrasadas, hoje, próximos 7 dias, mais para o fim do mês, a receber e pago/recebido.
+- **Grupos por urgência**: vencidas, vencem hoje, próximos 7 dias, mais adiante no mês, a receber e pagas/recebidas. Cada linha diz há quantos dias atrasou ou em quantos dias vence.
 - Entram contas fixas, parcelas de boletos, **faturas de cartão** (no dia do vencimento, ou no dia em que você paga, se paga antes) e **parcelas de dívidas**, além dos recebimentos (no dia em que o salário cai).
-- Botões **Pagar** e **Receber** em cada linha. O item sai da lista de pendentes e o aviso embaixo permite **desfazer**.
-- Começa no filtro **Pendentes**; há também **Só contas** e **Tudo** (com o que já foi pago e o botão **Desfazer**).
-- Totais de *contas atrasadas*, *ainda a pagar*, *já pago* e *a receber*, com quantas contas há em cada um.
-- **Calendário** compacto ao lado, com um ponto na cor do item mais urgente do dia. Clique num dia para ver só aquele dia.
+- Botões **Já paguei** e **Já recebi** em cada linha. O item sai da lista de pendentes e o aviso embaixo permite **desfazer**.
+- Filtros **Pendentes**, **Concluídos** e **Tudo**, com a quantidade em cada um, e **Tipo** (faturas, dívidas, contas ou recebimentos).
+- Totais de *a pagar em aberto* (com a parte já vencida), *já pagas* e *a receber*.
+- **Calendário** ao lado, com um ícone por situação em cada dia. Clique num dia para ver só aquele dia.
 
 ## Lançamentos
 
-Três cartões no topo (Receitas, Gastos fixos e Gastos variáveis) com o total de cada um e quanto resta do orçado; clique para trocar. Busca por descrição ou valor. Os lançamentos **sem categoria** ficam no topo com sugestão e categorização em um clique (os outros sem categoria com a mesma descrição vão junto, com **Desfazer**). Cada categoria mostra uma tabela com descrição, forma de pagamento (e de qual fatura), data e valor; nos fixos, vencimento e situação (pago, atrasado, vence hoje). Ao lado, **Onde foi o dinheiro** ordena as categorias pelo que mais pesa. Em Receitas, marque **Recebi** e veja **O que vem por aí** nos próximos meses.
+Três cartões no topo (Receitas, Gastos fixos e Gastos variáveis) com o total de cada um e quanto resta do orçado; clique para trocar. Busca por descrição ou valor. Os lançamentos **sem categoria** ficam no topo com sugestão e categorização em um clique (os outros sem categoria com a mesma descrição vão junto, com **Desfazer**). **Selecionar** marca vários para mudar a categoria ou excluir de uma vez. Cada categoria mostra uma tabela com descrição, forma de pagamento (e de qual fatura), data e valor; nos fixos, vencimento e situação (pago, atrasado, vence hoje). Ao lado, **Onde foi o dinheiro** ordena as categorias pelo que mais pesa. Em Receitas, marque **Já recebi** e veja **O que vem por aí** nos próximos meses.
 
 Receitas, gastos fixos e gastos variáveis do mês, organizados por **categoria** com **orçado x real**:
 
@@ -51,18 +53,19 @@ Receitas, gastos fixos e gastos variáveis do mês, organizados por **categoria*
 - **Gastos variáveis**: à vista ou parcelados, mostrando "parcela 3/10 · faltam 7". Dá para cadastrar um parcelamento que já está em andamento.
 - **Cartões de crédito**: cada cartão tem dia de fechamento e de vencimento. A compra entra no **mês em que a fatura vence**; compras a partir do fechamento vão para a fatura seguinte.
   - **Paga a fatura antes de vencer?** Informe o *dia em que você paga* no cartão. Ex.: vence dia 2 e você paga dia 25, quando recebe: a fatura que vence em 02/12 sai das contas de **novembro**, e não de dezembro.
-- **Sem categoria**: o que veio da importação de faturas e extratos aparece destacado no topo, com sugestão e categorização em um clique; os outros sem categoria com a mesma descrição vão junto.
+- **Sem categoria**: o que veio da importação de faturas e extratos aparece destacado no topo, com sugestão e categorização em um clique.
 
-## Importar fatura
+## Importar dados
 
-Botão **Importar fatura** no menu. Três etapas: escolher o arquivo, revisar e categorizar (em Lançamentos). Na revisão, os lançamentos vêm em grupos (**Compras novas**, **Já estava no app** e **Pagamentos e estornos**), e o resumo ao lado mostra o total que vai entrar, se bate com o total da fatura e o botão **Importar N lançamentos**.
+Botão **Importar dados** no menu, para faturas de cartão e extratos da conta. Duas etapas: escolher o arquivo e **revisar e categorizar**. As compras novas e as que já estavam no app vêm em grupos; pagamentos e estornos ficam de fora, recolhidos. A **revisão final** ao lado mostra o total que vai entrar, o que vai acontecer, se bate com o total da fatura, quantas categorias estão preenchidas e o botão **Importar N lançamentos**.
+
+- **Categoria na revisão**: compra com a mesma descrição de outra que você já categorizou vem com a categoria preenchida, e dá para trocar. Escolher a categoria de uma vale para as iguais do arquivo. O que ficar em **Sem categoria** aparece no Início para depois.
 
 - **Nubank**: CSV exportado pelo app (`Nubank_AAAA-MM-DD.csv`; a data do nome é usada como vencimento).
 - **Inter**: PDF da fatura. O vencimento e o total são lidos do documento, e o app confere se a soma dos lançamentos bate com o total. Inclui *Pix no crédito* (à vista e parcelado).
 - **Itaú**: PDF da fatura, com os lançamentos do titular e dos cartões adicionais, compras internacionais (com o repasse de IOF) e *Pix no crédito*. O ano de cada lançamento vem da data de emissão; as parcelas das próximas faturas não são importadas.
 - **Mercado Pago**: PDF da fatura do cartão de crédito, com as compras de cada cartão (físico e virtual) e os encargos da fatura (juros do rotativo, multa, IOF, juros de mora). O vencimento, o fechamento e o total vêm do documento; o ano de cada lançamento vem da data de emissão.
 - **Itaú (planilha .xlsx)**: o "Demonstrativo de lançamentos" exportado pelo Itaú, **inclusive da fatura ainda aberta**. Dá para importar várias vezes ao longo do mês e depois a fatura fechada: o que já entrou é reconhecido.
-- Tudo entra em **Sem categoria** para você categorizar depois.
 - Pagamentos da fatura e "valor pendente do mês anterior" são ignorados; estornos vêm desmarcados.
 - Parcelados entram com as parcelas restantes nos meses seguintes. Reimportar a mesma fatura (ou importar a seguinte) não duplica lançamentos.
 - **Mescla com o que já existe**: um lançamento com o mesmo cartão, valor e data (até 3 dias de diferença) que já está no app, lançado à mão ou vindo de outro arquivo da mesma fatura, aparece em *Já estava no app*. Ele não vira outro gasto; o que você já tinha só recebe os dados da fatura e mantém a categoria. Se for mesmo outra compra, é só marcar.
@@ -70,18 +73,18 @@ Botão **Importar fatura** no menu. Três etapas: escolher o arquivo, revisar e 
 
 ### Extrato da conta (Santander)
 
-No mesmo botão **Importar fatura**, escolha o extrato da conta corrente em CSV exportado pelo Santander. O app reconhece o arquivo e abre a revisão do extrato.
+No mesmo botão **Importar dados**, escolha o extrato da conta corrente em CSV exportado pelo Santander. O app reconhece o arquivo e abre a revisão do extrato.
 
 - **Importar a partir de**: começa no primeiro mês com saldo inicial informado (ou no mês aberto). O que é de antes fica de fora.
 - **Saldo pelo extrato**: o CSV traz o saldo depois de cada lançamento. Daí sai o **saldo inicial** de cada mês que o extrato cobre desde o dia 1, com o botão **Usar este valor** (nada muda sem você escolher). Mostra também o saldo no fim do extrato. Se os saldos do arquivo não fecham de um lançamento para o outro, o app avisa e não sugere.
 - **Confirme: parece algo do app**: saída ou entrada com o mesmo valor, ou quase (até R$ 5 ou 15%), de uma conta fixa, fatura, parcela de dívida ou receita do mês. **É essa conta** marca como paga (ou recebida), e o valor do extrato passa a valer naquele mês; **É outro gasto** vira lançamento novo. Sem resposta, não entra. Receita com o valor exato já vem como **É essa receita**.
-- **Saídas novas** viram gasto variável em **Sem categoria**, no dia em que saíram da conta. **Entradas novas** viram receita avulsa, já recebida.
+- **Saídas novas** viram gasto variável, com a categoria escolhida na revisão, no dia em que saíram da conta. **Entradas novas** viram receita avulsa, já recebida.
 - **Já estava no app**: gasto lançado à mão (mesmo valor, até 3 dias), conta já marcada como paga ou o que foi importado antes. Reimportar o extrato não duplica.
 - **Ficam de fora** (desmarcados): transferência para poupança ou aplicação, resgates, rendimentos, Pix devolvido (junto com o Pix enviado de mesmo valor) e pagamento de fatura, que é importada à parte.
 
 ## Dívidas
 
-- **Livre de dívidas em**: quando a última dívida acaba, quanto vai em parcelas no mês (e quanto isso pesa na renda) e quanto ainda deve no total.
+- **Livre de dívidas em**: quando a última dívida acaba, quanto vai em parcelas no mês (e quanto isso pesa na renda) e quanto **falta pagar** somando todas as parcelas. Com financiamento, esse total inclui os juros previstos, e o **saldo devedor** aparece separado: é quanto custaria quitar agora.
 - **Linha do tempo**: uma barra por dívida, do mês escolhido até a última parcela.
 - Em cada dívida: parcela mensal, dia de vencimento, em que parcela está, quantas faltam e quando termina.
 - A parcela do mês tem **Marcar como paga** (com Desfazer) e mostra se vence em breve ou está atrasada.
@@ -118,6 +121,7 @@ No mesmo botão **Importar fatura**, escolha o extrato da conta corrente em CSV 
 - **Posso comprar?** abre dentro do cartão do plano (o próximo a comprar já vem aberto) e compara as formas de pagar: à vista, juntar na caixinha, parcelar em 3, 6, 10 ou 12 vezes.
   Mostra quanto sai por mês, por quanto tempo, quanto sai do seu bolso (descontado o rendimento) e o mês mais
   apertado, avisando quando a compra deixa algum mês no vermelho.
+- **Usar esta opção** troca a forma de pagar do plano: mostra o antes e o depois, pede confirmação e dá para desfazer. Escolher uma opção com caixinha cria a caixinha; deixar de usá-la mantém o dinheiro em Investimentos, sem aporte planejado.
 - **Ver cronograma** abre o plano com o cronograma mês a mês: aporte na caixinha, parcela, quanto a caixinha paga e quanto pesa no orçamento.
 
 ## Futuro
@@ -162,9 +166,10 @@ A tabela mês a mês mostra quanto entra, sai (passe o mouse para ver fixos, var
 
 Uma página só, com um menu lateral para pular entre as seções (em janela estreita, uma embaixo da outra).
 
-- **Categorias e orçamento**: o orçamento mensal de cada categoria se edita **direto na lista** (os meses com valor próprio continuam como estão). Mostra o total por grupo e quanto da renda sobra para dívidas e investimentos. Categorias personalizáveis por grupo, com cor e ordem arrastável; *Compras planejadas* vem dos seus planos.
+- **Categorias e orçamento**: o orçamento mensal de cada categoria se edita **direto na lista** e salva ao sair do campo, com **Desfazer** (os meses com valor próprio continuam como estão). Mostra o total por grupo e quanto da renda sobra para dívidas e investimentos. Categorias personalizáveis por grupo, com cor e ordem arrastável; *Compras planejadas* vem dos seus planos.
 - **Cartões** com dia de fechamento e de vencimento e, opcionalmente, o dia em que você paga e um limite de gasto por fatura, com quanto a fatura do mês já usou.
-- **Aparência e dados**: tema **Sistema, Claro ou Escuro**, a lista **Primeiros passos** do Início, os **balões de ajuda** (ligar, desligar e rever o tour de cada tela; "Como usar esta tela" abre a qualquer hora), inflação usada nos simuladores, backup (copiar e restaurar o JSON, com a data do último) e apagar todos os dados.
+- **Aparência e dados**: tema **Sistema, Claro ou Escuro**, a lista **Primeiros passos** do Início, os **balões de ajuda** (ligar, desligar e mostrar de novo em todas as telas; "Como usar esta tela" abre a qualquer hora), inflação usada nos simuladores, backup e apagar todos os dados.
+- **Backup**: **Salvar backup** grava um arquivo onde você escolher. **Restaurar backup** lê o arquivo (ou um texto colado), mostra a data e o que ele tem e só então troca os dados, com a opção de salvar antes uma cópia dos atuais e de desfazer logo depois. **Copiar como texto** continua disponível; esse texto tem todos os seus dados.
 - **Atualizações**: o app verifica novas versões no GitHub e se atualiza sozinho (ver [Download](../README.md#download)).
 
 Os dados ficam salvos **só no seu computador** (shared_preferences); nada é enviado para servidores.

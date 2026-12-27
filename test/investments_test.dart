@@ -75,7 +75,7 @@ void main() {
       child: const MaterialApp(home: InvestmentDetailScreen(id: 't')),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Nenhum aporte em ${now.label}.'), findsOneWidget);
+    expect(find.text('Nenhum aporte em ${now.name}.'), findsOneWidget);
 
     for (final v in ['1012,50', '500']) {
       await tester.tap(find.text('Registrar aporte'));

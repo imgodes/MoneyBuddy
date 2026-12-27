@@ -89,14 +89,15 @@ void main() {
 
     // Etapas: o notebook ainda está planejando; o sofá já foi comprado.
     expect(find.text('Planejando'), findsOneWidget);
-    expect(find.text('Comprar em ${ym.add(4).shortLabel}'), findsOneWidget);
-    expect(find.text('Juntando na caixinha'), findsOneWidget);
+    expect(find.text('Comprar'), findsNWidgets(2)); // notebook e viagem
+    expect(find.text(ym.add(4).shortLabel), findsWidgets);
+    expect(find.text('Juntando'), findsOneWidget);
     expect(find.text('Comprou'), findsOneWidget);
     expect(find.text('Desfazer compra'), findsOneWidget);
 
     // O próximo plano a comprar (notebook) já abre com a comparação.
     expect(find.text('Compare as formas de pagar'), findsOneWidget);
-    expect(find.text('Forma de pagar'), findsOneWidget);
+    expect(find.text('Forma de pagamento'), findsOneWidget);
     expect(find.text('Seu plano'), findsOneWidget);
     expect(find.text('Criar caixinha'), findsOneWidget);
 
@@ -139,5 +140,45 @@ void main() {
     expect(find.text('Criar plano'), findsOneWidget);
     expect(find.text('Novo plano de compra'), findsNothing);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('"Usar esta opção" troca o plano depois de confirmar, e desfaz', (tester) async {
+    addTearDown(tester.view.reset);
+    final s = await state();
+    await open(tester, s, const Size(1300, 1600));
+    PurchasePlan note() => s.data.plans.firstWhere((p) => p.id == 'note');
+    final before = (note().installments, note().savingsId);
+
+    await tap(tester, find.textContaining(RegExp(r'^Usar( esta opção)?$')).first);
+    expect(find.text('Mudar "Notebook novo"?'), findsOneWidget);
+    await tap(tester, find.text('Cancelar'));
+    expect((note().installments, note().savingsId), before);
+
+    await tap(tester, find.textContaining(RegExp(r'^Usar( esta opção)?$')).first);
+    await tap(tester, find.widgetWithText(FilledButton, 'Usar esta opção').last);
+    expect((note().installments, note().savingsId), isNot(before));
+    await tap(tester, find.widgetWithText(SnackBarAction, 'Desfazer'));
+    expect((note().installments, note().savingsId), before);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('aplicar opção com e sem caixinha', () async {
+    final s = await state();
+    PurchasePlan plan(String id) => s.data.plans.firstWhere((p) => p.id == id);
+
+    // Sem caixinha: cria uma com o aporte que o plano pede.
+    s.applyPlanOption(plan('note'), installments: 3, useSavings: true);
+    expect(plan('note').installments, 3);
+    final box = s.data.investments.firstWhere((i) => i.id == plan('note').savingsId);
+    expect(box.name, 'Caixinha Notebook novo');
+    expect(box.plannedMonthlyContribution, greaterThan(0));
+
+    // Deixar de usar: a caixinha continua nos investimentos, sem aporte planejado.
+    final undo = s.applyPlanOption(plan('trip'), installments: 1, useSavings: false);
+    expect(plan('trip').savingsId, isNull);
+    expect(s.data.investments.firstWhere((i) => i.id == 'cx').plannedMonthlyContribution, 0);
+    expect(undo(), isTrue);
+    expect(plan('trip').savingsId, 'cx');
   });
 }

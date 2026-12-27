@@ -79,16 +79,16 @@ void main() {
     expect(find.text('O que precisa de você'), findsOneWidget);
     await tap(tester, 'Entendi');
     expect(s.data.settings.toursSeen, {'inicio'});
-    expect(find.textContaining('Rever o tour'), findsOneWidget);
+    expect(find.textContaining('Para ver de novo'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5)); // o aviso some
     await tester.pumpAndSettle();
 
     // Agenda: Esc pula o tour.
     await tap(tester, 'Agenda');
-    expect(find.text('O mês em quatro números'), findsOneWidget);
+    expect(find.text('O mês em três números'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('O mês em quatro números'), findsNothing);
+    expect(find.text('O mês em três números'), findsNothing);
     expect(s.data.settings.toursSeen, {'inicio', 'agenda'});
 
     // Voltar ao Início não reabre; "Como usar esta tela" abre mesmo depois de visto.
@@ -151,7 +151,7 @@ void main() {
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
     expect(s.data.settings.tipsOff, isTrue);
-    await tap(tester, 'Rever o tour');
+    await tap(tester, 'Mostrar de novo em todas as telas');
     expect(s.data.settings.tipsOff, isFalse);
     expect(s.data.settings.toursSeen, isEmpty);
     // De volta ao Início, o tour abre de novo.

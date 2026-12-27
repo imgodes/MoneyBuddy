@@ -1,3 +1,4 @@
+import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
+import '../data/backup.dart';
 import '../logic/billing.dart';
 import '../logic/plans.dart';
 import '../models/models.dart';
@@ -74,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final wide = c.maxWidth >= 900;
           final subtitle = Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text('Categorias, orçamento, cartões e backup', style: TextStyle(color: scheme.onSurfaceVariant)),
+            child: Text('Categorias, orçamento, cartões, aparência e backup.', style: TextStyle(color: scheme.onSurfaceVariant)),
           );
           if (!wide) {
             return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [subtitle, content]);
@@ -123,7 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
           return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
+              constraints: const BoxConstraints(maxWidth: 1200),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
@@ -212,7 +214,7 @@ class _CategoriesSection extends StatelessWidget {
 
     return _Section(
       title: 'Categorias e orçamento',
-      subtitle: 'Mude o valor direto na lista. Arraste para reordenar.',
+      subtitle: 'O valor salva ao sair do campo ou com Enter. Arraste para reordenar.',
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -221,7 +223,7 @@ class _CategoriesSection extends StatelessWidget {
             Text(
               left >= 0 ? 'Deixa ${brl(left)} da renda para dívidas e investimentos' : 'Passa a renda em ${brl(-left)}',
               style: t.bodySmall?.copyWith(
-                color: left >= 0 ? scheme.onSurfaceVariant : expenseColor,
+                color: left >= 0 ? scheme.onSurfaceVariant : expenseColor.ink(context),
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -339,7 +341,7 @@ class _CategoryRow extends StatelessWidget {
                 : _BudgetField(category: c),
           ),
           IconButton(
-            tooltip: 'Editar ${c.name}',
+            tooltip: 'Editar nome e cor de ${c.name}',
             onPressed: () => showFormSheet(context, CategoryForm(group: c.group, category: c)),
             icon: const Icon(Icons.edit_outlined, size: 20),
           ),
@@ -373,18 +375,35 @@ class _BudgetFieldState extends State<_BudgetField> {
   @override
   void didUpdateWidget(covariant _BudgetField old) {
     super.didUpdateWidget(old);
-    if (!_focus.hasFocus) _ctrl.text = moneyInput(widget.category.monthlyBudget);
+    if (!_focus.hasFocus && !_invalid) _ctrl.text = moneyInput(widget.category.monthlyBudget);
   }
 
+  /// Valor que não dá para entender: fica no campo, com o aviso, até a pessoa corrigir.
+  bool _invalid = false;
+
   void _save() {
+    if (!mounted) return;
     final c = widget.category;
     final v = _ctrl.text.trim().isEmpty ? 0.0 : parseMoney(_ctrl.text);
     if (v == null || v < 0) {
-      _ctrl.text = moneyInput(c.monthlyBudget);
+      setState(() => _invalid = true);
       return;
     }
-    if ((v - c.monthlyBudget).abs() >= 0.005) context.read<AppState>().setDefaultBudget(c, v);
+    setState(() => _invalid = false);
     _ctrl.text = moneyInput(v);
+    final before = c.monthlyBudget;
+    if ((v - before).abs() < 0.005) return;
+    final s = context.read<AppState>();
+    s.setDefaultBudget(c, v);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Orçamento de ${c.name} salvo: ${brl(v)} por mês'),
+          persist: false,
+          action: SnackBarAction(label: 'Desfazer', onPressed: () => s.setDefaultBudget(c, before)),
+        ),
+      );
   }
 
   @override
@@ -400,14 +419,20 @@ class _BudgetFieldState extends State<_BudgetField> {
     focusNode: _focus,
     textAlign: TextAlign.end,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    onChanged: (_) {
+      if (_invalid) setState(() => _invalid = false);
+    },
     onSubmitted: (_) => _focus.unfocus(),
     decoration: InputDecoration(
       prefixText: 'R\$ ',
       hintText: '0,00',
+      errorText: _invalid ? 'Não salvo: digite só números' : null,
+      errorMaxLines: 2,
       semanticCounterText: 'Orçamento de ${widget.category.name}',
     ),
   );
 }
+
 class CategoryForm extends StatefulWidget {
   final ExpenseGroup group;
   final Category? category;
@@ -661,7 +686,7 @@ class _CardFormState extends State<CardForm> {
       if (tmp.paysMonthBefore) {
         final ym = chargeMonth(before, tmp);
         example += '\nA fatura que vence em ${dateBr(dueDateFor(ym, tmp))} é paga em ${dateBr(payDateFor(ym, tmp))} '
-            'e entra nas contas de ${ym.label}.';
+            'e entra nas contas de ${ym.name}.';
       }
     }
     return FormScaffold(
@@ -871,9 +896,9 @@ class _GeneralSection extends StatelessWidget {
               onPressed: () {
                 s.resetTours();
                 ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Os balões aparecem de novo na primeira visita de cada tela')));
+                    .showSnackBar(const SnackBar(content: Text('Os balões aparecem de novo na próxima visita a cada tela')));
               },
-              child: const Text('Rever o tour'),
+              child: const Text('Mostrar de novo em todas as telas'),
             ),
           ],
         ),
@@ -883,36 +908,60 @@ class _GeneralSection extends StatelessWidget {
           actions: [
             OutlinedButton(
               onPressed: () async {
-                final v = await askMoney(context, 'Inflação anual (%)', initial: st.inflationRate * 100);
-                if (v != null) s.updateSettings(inflationRate: v / 100);
+                final v = await askPercent(context, 'Inflação anual', initial: st.inflationRate, max: 50);
+                if (v != null) s.updateSettings(inflationRate: v);
               },
-              child: Text('${(st.inflationRate * 100).toStringAsFixed(2).replaceAll('.', ',')}% ao ano'),
+              child: Text('${percentInput(st.inflationRate)}% ao ano'),
             ),
           ],
         ),
         _SettingRow(
           title: 'Backup',
           subtitle: Text(
-            '${last == null ? 'Nenhum backup copiado ainda' : 'Último backup: ${DateFormat("d 'de' MMMM 'de' y", 'pt_BR').format(last)}'}. '
-            'Os dados ficam só neste computador: copie o backup e guarde num arquivo.',
+            '${last == null ? 'Nenhum backup feito ainda' : 'Último backup: ${dateLong(last)}'}. '
+            'Os dados ficam só neste computador: salve um arquivo e guarde em outro lugar também.',
           ),
           actions: [
+            TextButton(
+              onPressed: () async {
+                final now = DateTime.now();
+                await Clipboard.setData(ClipboardData(text: s.exportJson(at: now)));
+                s.updateSettings(lastBackup: now);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      duration: Duration(seconds: 8),
+                      persist: false,
+                      content: Text(
+                        'Texto copiado. Ele tem todos os seus dados e some ao copiar outra coisa: '
+                        'cole num arquivo seu agora.',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Copiar como texto'),
+            ),
             OutlinedButton.icon(
               onPressed: () => restoreBackup(context, s),
-              icon: const Icon(Icons.paste, size: 18),
+              icon: const Icon(Icons.restore, size: 18),
               label: const Text('Restaurar backup'),
             ),
             FilledButton.icon(
               onPressed: () async {
-                s.updateSettings(lastBackup: DateTime.now());
-                await Clipboard.setData(ClipboardData(text: s.exportJson()));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('Backup copiado para a área de transferência')));
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  final path = await saveBackupFile(s);
+                  if (path == null) return;
+                  messenger.showSnackBar(SnackBar(content: Text('Backup salvo em $path')));
+                } on FileSystemException {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Não foi possível gravar nesse lugar. Escolha outra pasta.')),
+                  );
                 }
               },
-              icon: const Icon(Icons.copy, size: 18),
-              label: const Text('Copiar backup'),
+              icon: const Icon(Icons.save_alt, size: 18),
+              label: const Text('Salvar backup'),
             ),
           ],
         ),
@@ -923,7 +972,7 @@ class _GeneralSection extends StatelessWidget {
             children: [
               Text(
                 status,
-                style: TextStyle(color: statusColor, fontWeight: statusColor == null ? null : FontWeight.w500),
+                style: TextStyle(color: statusColor?.ink(context), fontWeight: statusColor == null ? null : FontWeight.w500),
               ),
               if (u.phase != InstallPhase.none) Text(installPhaseText(u)),
               if (u.status == UpdateStatus.available && !u.canSelfUpdate && u.selfUpdate.reason != null)
@@ -963,16 +1012,16 @@ class _GeneralSection extends StatelessWidget {
           ),
         _SettingRow(
           title: 'Apagar todos os dados',
-          subtitle: const Text('Não pode ser desfeito. Faça um backup antes.'),
+          subtitle: const Text('Não pode ser desfeito. Salve um backup antes.'),
           last: true,
           actions: [
             TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: expenseColor),
+              style: TextButton.styleFrom(foregroundColor: expenseColor.ink(context)),
               onPressed: () async {
                 if (await confirmDialog(
                   context,
                   'Apagar tudo',
-                  'Isso apaga TODOS os dados e não pode ser desfeito. Faça um backup antes.',
+                  'Isso apaga TODOS os dados e não pode ser desfeito. Salve um backup antes.',
                   confirm: 'Apagar tudo',
                 )) {
                   // Volta ao assistente inicial, que fica embaixo desta tela.
@@ -990,32 +1039,183 @@ class _GeneralSection extends StatelessWidget {
   }
 }
 
-/// Cola o JSON de um backup e substitui todos os dados.
+/// Escolhe um backup (arquivo ou texto colado), mostra o que ele tem e só então substitui os dados.
 Future<void> restoreBackup(BuildContext context, AppState s) async {
-  final ctrl = TextEditingController();
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Restaurar backup'),
+  final messenger = ScaffoldMessenger.of(context);
+  final backup = await showDialog<Backup>(context: context, builder: (_) => _RestoreDialog(state: s));
+  if (backup == null) return;
+  final undo = s.importJson(backup.raw);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: const Text('Backup restaurado'),
+        duration: const Duration(seconds: 10),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () {
+            if (!undo()) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Não deu para desfazer: os dados mudaram depois da restauração.')),
+              );
+            }
+          },
+        ),
+      ),
+    );
+}
+
+class _RestoreDialog extends StatefulWidget {
+  final AppState state;
+  const _RestoreDialog({required this.state});
+
+  @override
+  State<_RestoreDialog> createState() => _RestoreDialogState();
+}
+
+class _RestoreDialogState extends State<_RestoreDialog> {
+  final _text = TextEditingController();
+  bool _paste = false;
+  String? _error;
+  Backup? _backup;
+  late final bool _hasData = hasOwnData(widget.state.data) && !widget.state.data.settings.exampleData;
+  late bool _keepCopy = _hasData;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  /// Em erro, o texto colado continua no campo.
+  Future<void> _read(Future<Backup?> Function() read) async {
+    try {
+      final b = await read();
+      if (!mounted) return;
+      setState(() {
+        _error = null;
+        _backup = b ?? _backup;
+      });
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _restore() async {
+    if (_keepCopy) {
+      try {
+        if (await saveBackupFile(widget.state, prefix: 'moneybuddy-antes-de-restaurar') == null) return;
+      } on FileSystemException {
+        if (mounted) setState(() => _error = 'Não foi possível gravar a cópia nesse lugar. Nada foi restaurado.');
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context, _backup);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final b = _backup;
+    final date = b?.date;
+    return AlertDialog(
+      title: Text(b == null ? 'Restaurar backup' : 'Conferir antes de restaurar'),
       content: SizedBox(
-        width: 500,
-        child: TextField(
-          controller: ctrl,
-          maxLines: 12,
-          decoration: const InputDecoration(hintText: 'Cole aqui o JSON do backup'),
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (b == null) ...[
+                const Text('Escolha o arquivo salvo pelo MoneyBuddy. Você confere o que ele tem antes de trocar os dados.'),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => _read(openBackupFile),
+                  icon: const Icon(Icons.folder_open, size: 18),
+                  label: const Text('Escolher arquivo'),
+                ),
+                const SizedBox(height: 8),
+                if (!_paste)
+                  TextButton(onPressed: () => setState(() => _paste = true), child: const Text('Colar o texto de um backup'))
+                else ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _text,
+                    maxLines: 7,
+                    decoration: const InputDecoration(labelText: 'Texto do backup', alignLabelWithHint: true),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton(
+                      onPressed: () => _read(() async => Backup.parse(_text.text)),
+                      child: const Text('Conferir texto'),
+                    ),
+                  ),
+                ],
+              ] else ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        date == null
+                            ? 'Backup sem data'
+                            : 'Backup de ${dateLong(date)}, ${DateFormat('HH:mm').format(date)}',
+                        style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(b.contents.isEmpty ? 'Sem nenhum lançamento.' : b.contents.join(' · ')),
+                    ],
+                  ),
+                ),
+                if (_hasData) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Substitui tudo o que está no app agora: ${Backup.contentsOf(widget.state.data).join(' · ')}.',
+                    style: TextStyle(color: expenseColor.ink(context), fontWeight: FontWeight.w500),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _keepCopy,
+                    onChanged: (v) => setState(() => _keepCopy = v ?? false),
+                    title: const Text('Salvar antes uma cópia dos dados atuais'),
+                  ),
+                ],
+              ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(_error!, style: TextStyle(color: expenseColor.ink(context), fontWeight: FontWeight.w500)),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Restaurar (substitui tudo)')),
+        if (b != null)
+          TextButton(
+            onPressed: () => setState(() {
+              _backup = null;
+              _error = null;
+            }),
+            child: const Text('Escolher outro'),
+          ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        if (b != null) FilledButton(onPressed: _restore, child: const Text('Restaurar')),
       ],
-    ),
-  );
-  if (ok != true) return;
-  try {
-    s.importJson(ctrl.text);
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup restaurado')));
-  } catch (e) {
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('JSON inválido: $e')));
+    );
   }
 }

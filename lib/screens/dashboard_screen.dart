@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../logic/agenda.dart';
+import '../logic/categorize.dart';
 import '../logic/finance.dart';
 import '../logic/installments.dart';
 import '../theme.dart';
@@ -53,18 +54,19 @@ class DashboardScreen extends StatelessWidget {
       key: TourKeys.homeFlow,
       child: _FlowCard(
       summary: m,
+      ym: ym,
       base: base,
       openingSubtitle: opening == null
           ? 'Toque para informar o saldo da conta'
           : informed
               ? 'Informado por você'
               : 'Calculado do mês anterior',
-      onEditOpening: () => editOpeningBalance(context, s, ym),
       onExplain: showPending,
+      onEditOpening: () => editOpeningBalance(context, s, ym),
       ),
     );
     final needs = KeyedSubtree(key: TourKeys.homeNeeds, child: _NeedsYouCard(summary: m, ym: ym, onNavigate: onNavigate));
-    final healthCard = SectionCard(child: _HealthCard(health: health));
+    final healthCard = _HealthCard(health: health);
     final budget = _GroupBudgetCard(summary: m, onNavigate: onNavigate);
     final invoicesCard = SectionCard(
       title: 'Faturas deste mês',
@@ -85,7 +87,7 @@ class DashboardScreen extends StatelessWidget {
       onEditCash: () => editOpeningBalance(context, s, today),
     );
 
-    const gap = SizedBox(width: 12, height: 12);
+    const gap = SizedBox(width: 16, height: 16);
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 900;
       final List<Widget> children;
@@ -121,7 +123,7 @@ class DashboardScreen extends StatelessWidget {
         ];
       }
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: pagePadding(context),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1200),
@@ -135,31 +137,19 @@ class DashboardScreen extends StatelessWidget {
 
 /// Título e linha de data da tela Início no mês de hoje ("Quinta-feira, 10 de dezembro · faltam 21 dias...").
 (String, String?) dashboardHeader(YearMonth ym, DateTime today) {
-  if (ym != YearMonth.fromDate(today)) return ('Início', null);
+  if (ym != YearMonth.fromDate(today)) return ('Início', 'Você está vendo ${ym.name}.');
   final day = DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(today);
   final left = ym.dateWithDay(31).day - today.day;
   final rest = switch (left) {
-    0 => 'último dia do mês',
-    1 => 'falta 1 dia para o mês acabar',
-    _ => 'faltam $left dias para o mês acabar',
+    0 => 'hoje é o último dia do mês.',
+    1 => 'falta 1 dia depois de hoje.',
+    _ => 'faltam $left dias depois de hoje.',
   };
-  return ('Olá! Este é o seu mês até aqui', '${day[0].toUpperCase()}${day.substring(1)} · $rest');
+  return ('Seu mês até aqui', '${day[0].toUpperCase()}${day.substring(1)} · $rest');
 }
 
-/// Círculo colorido com ícone, usado nas linhas do Início.
-class _IconDot extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  const _IconDot(this.icon, this.color);
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
-        child: Icon(icon, color: color, size: 20),
-      );
-}
+/// O destaque verde é escuro nos dois temas: o conteúdo dele usa sempre os tons do tema escuro.
+final _heroTheme = buildTheme(Brightness.dark);
 
 /// "Livre para gastar": o saldo inicial do mês mais o que sobra depois de tudo o que está previsto e da
 /// meta de investimentos (é o "Fim do mês previsto"). Em mês encerrado, só o resultado do mês.
@@ -173,12 +163,9 @@ class _FreeToSpendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = summary;
-    final t = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final today = DateTime.now();
     final current = ym == YearMonth.fromDate(today);
     final free = m.closed ? m.balanceExpected : base + m.balanceExpected;
-    final color = free >= 0 ? incomeColor : expenseColor;
     final lastDay = ym.dateWithDay(31).day;
     final monthName = DateFormat('MMMM', 'pt_BR').format(ym.dateWithDay(1));
     final String title;
@@ -188,56 +175,80 @@ class _FreeToSpendCard extends StatelessWidget {
     const expected = 'contas fixas e gastos variáveis (o orçado ou o já gasto, o que for maior), '
         'parcelas de dívidas e a meta de investimentos (ou o aporte feito, se for maior).';
     if (m.closed) {
-      title = 'Sobrou em ${ym.label}';
+      title = 'Sobrou em ${ym.name}';
       text = 'Entradas do mês, com resgates de caixinha, menos tudo o que saiu: gastos, parcelas e aportes.';
     } else if (current) {
       title = 'Livre para gastar até $lastDay de $monthName';
       text = 'Saldo inicial do mês mais as entradas, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
     } else {
-      title = 'Previsto para sobrar em ${ym.label}';
+      title = 'Previsto para sobrar em ${ym.name}';
       text = 'Saldo inicial do mês mais as entradas previstas, com resgates de caixinha, menos tudo o que está previsto sair: $expected';
     }
-    final daysLeft = lastDay - today.day + 1;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Icon(Icons.savings_outlined, size: 18, color: incomeColor),
-            const SizedBox(width: 8),
-            Flexible(child: Text(title, style: t.bodyMedium?.copyWith(color: muted, fontWeight: FontWeight.w500))),
-            InfoTip(term: m.closed ? 'Sobrou' : 'Livre para gastar', message: text),
-          ]),
-          const SizedBox(height: 8),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 16, runSpacing: 4, children: [
-            Text(brl(free), style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600, color: color)),
-            if (current && free > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text.rich(TextSpan(style: t.titleMedium?.copyWith(color: muted), children: [
-                  const TextSpan(text: '≈ '),
-                  TextSpan(
-                    text: '${brl(free / daysLeft)} por dia',
-                    style: TextStyle(color: t.bodyMedium?.color, fontWeight: FontWeight.w600),
+
+    return Theme(
+      data: _heroTheme,
+      child: Builder(builder: (context) {
+        final t = Theme.of(context).textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white);
+        const soft = Color(0xFFCFE3DB);
+        return Card(
+          elevation: 3,
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: const BoxDecoration(gradient: heroGradient),
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.account_balance_wallet_outlined, size: 18, color: soft),
+                        const SizedBox(width: 8),
+                        Flexible(child: Text(title, style: t.bodyLarge?.copyWith(color: soft, fontWeight: FontWeight.w500))),
+                        InfoTip(term: m.closed ? 'Sobrou' : 'Livre para gastar', message: text),
+                      ]),
+                      if (!m.closed && m.pending > 0.004)
+                        TextButton.icon(
+                          onPressed: onExplain,
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          iconAlignment: IconAlignment.end,
+                          icon: const Icon(Icons.arrow_forward, size: 16),
+                          label: Text('Ainda falta sair ${brl(m.pending)}'),
+                        ),
+                    ],
                   ),
-                ])),
-              ),
-          ]),
-          if (!m.closed && m.pending > 0.004)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: onExplain,
-                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                icon: const Icon(Icons.info_outline, size: 18),
-                label: Text('Ainda falta sair ${brl(m.pending)}'),
-              ),
+                  const SizedBox(height: 4),
+                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 18, runSpacing: 4, children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        brl(free),
+                        style: t.displaySmall?.copyWith(
+                          fontSize: 44,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -1.2,
+                          color: free >= 0 ? null : const Color(0xFFFFCFCB),
+                        ),
+                      ),
+                    ),
+                    if (free < 0 && !m.closed)
+                      Text('Falta dinheiro para tudo o que está previsto.', style: t.bodyMedium?.copyWith(color: soft)),
+                  ]),
+                ]),
+                Padding(padding: const EdgeInsets.only(top: 24), child: IncomeSplitBar(summary: m)),
+              ],
             ),
-          ]),
-          Padding(padding: const EdgeInsets.only(top: 12), child: IncomeSplitBar(summary: m)),
-        ]),
-      ),
+          ),
+        );
+      }),
     );
   }
 }
@@ -245,12 +256,13 @@ class _FreeToSpendCard extends StatelessWidget {
 /// Entrou, saiu, quanto há na conta e o saldo com que o mês começou.
 class _FlowCard extends StatelessWidget {
   final MonthSummary summary;
+  final YearMonth ym;
   final double base;
   final String openingSubtitle;
-  final VoidCallback onEditOpening;
-  final VoidCallback onExplain;
+  final VoidCallback onEditOpening, onExplain;
   const _FlowCard({
     required this.summary,
+    required this.ym,
     required this.base,
     required this.openingSubtitle,
     required this.onEditOpening,
@@ -260,53 +272,57 @@ class _FlowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = summary;
-    final divider = Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5));
-    final spentShare = m.expensesBudget > 0 ? '${(m.expensesActual / m.expensesBudget * 100).round()}% do orçado de ${brl(m.expensesBudget)}' : 'Gastos fixos e variáveis';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _FlowRow(
-            icon: Icons.south_west,
-            color: incomeColor,
-            label: 'Entrou',
-            subtitle: m.investWithdrawn > 0 ? 'Receitas + ${brl(m.investWithdrawn)} de resgates' : 'Receitas do mês',
-            value: '+${brl(m.inflow)}',
-            valueColor: incomeColor,
-          ),
-          divider,
-          _FlowRow(
-            icon: Icons.north_east,
-            color: expenseColor,
-            label: 'Saiu',
-            subtitle: spentShare,
-            value: '−${brl(m.expensesActual)}',
-            valueColor: expenseColor,
-          ),
-          divider,
-          _FlowRow(
-            icon: Icons.account_balance_outlined,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            label: m.closed ? 'Saldo no fim do mês' : 'Na conta agora',
-            subtitle: m.closed ? 'Mês encerrado' : 'Fim do mês: ${brl(base + m.balanceExpected)} previsto',
-            value: brl(base + m.balanceActual),
-            onTap: m.closed ? null : onExplain,
-            actionIcon: Icons.info_outline,
-            tooltip: 'O que ainda falta sair',
-          ),
-          divider,
-          _FlowRow(
-            icon: Icons.flag_outlined,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            label: 'Saldo inicial',
-            subtitle: openingSubtitle,
-            value: brl(base),
-            onTap: onEditOpening,
-            actionIcon: Icons.edit_outlined,
-            tooltip: 'Editar o saldo do início do mês',
-          ),
-        ]),
+    final scheme = Theme.of(context).colorScheme;
+    final divider = Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6));
+    final spentShare = m.expensesBudget > 0
+        ? '${(m.expensesActual / m.expensesBudget * 100).round()}% do orçado de ${brl(m.expensesBudget)}'
+        : 'Gastos fixos e variáveis';
+    return SectionCard(
+      title: 'Seu mês em números',
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+      trailing: Text(
+        m.closed ? 'mês encerrado' : 'previsto até ${dayMonth(ym.dateWithDay(31))}',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
       ),
+      child: Column(children: [
+        _FlowRow(
+          icon: Icons.south_west,
+          color: incomeColor,
+          label: 'Entrou',
+          subtitle: m.investWithdrawn > 0 ? 'Receitas + ${brl(m.investWithdrawn)} de resgates' : 'Receitas do mês',
+          value: '+${brl(m.inflow)}',
+          valueColor: incomeColor,
+        ),
+        divider,
+        _FlowRow(
+          icon: Icons.north_east,
+          color: expenseColor,
+          label: 'Saiu',
+          subtitle: spentShare,
+          value: '−${brl(m.expensesActual)}',
+          valueColor: expenseColor,
+        ),
+        divider,
+        _FlowRow(
+          icon: Icons.account_balance_outlined,
+          color: brandColor,
+          label: m.closed ? 'Saldo no fim do mês' : 'Na conta agora',
+          subtitle: m.closed ? 'Mês encerrado' : 'Fim do mês previsto: ${brl(base + m.balanceExpected)}',
+          value: brl(base + m.balanceActual),
+          onTap: m.closed ? null : onExplain,
+          tooltip: 'O que ainda falta sair',
+        ),
+        divider,
+        _FlowRow(
+          icon: Icons.edit_outlined,
+          color: brandColor,
+          label: 'Saldo inicial',
+          subtitle: openingSubtitle,
+          value: brl(base),
+          onTap: onEditOpening,
+          tooltip: 'Editar o saldo do início do mês',
+        ),
+      ]),
     );
   }
 }
@@ -317,7 +333,6 @@ class _FlowRow extends StatelessWidget {
   final String label, subtitle, value;
   final Color? valueColor;
   final VoidCallback? onTap;
-  final IconData? actionIcon;
   final String? tooltip;
   const _FlowRow({
     required this.icon,
@@ -327,7 +342,6 @@ class _FlowRow extends StatelessWidget {
     required this.value,
     this.valueColor,
     this.onTap,
-    this.actionIcon,
     this.tooltip,
   });
 
@@ -336,26 +350,25 @@ class _FlowRow extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(children: [
-        _IconDot(icon, color),
-        const SizedBox(width: 14),
+        IconBadge(icon, color: color, size: 36, round: true),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: t.bodyMedium?.copyWith(color: muted)),
+            Text(label, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
             Text(subtitle, style: t.bodySmall?.copyWith(color: muted), maxLines: 2, overflow: TextOverflow.ellipsis),
           ]),
         ),
         const SizedBox(width: 8),
-        Text(value, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: valueColor)),
-        if (onTap != null && actionIcon != null) ...[
-          const SizedBox(width: 6),
-          Tooltip(message: tooltip ?? '', child: Icon(actionIcon, size: 16, color: muted)),
-        ],
+        Text(value, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: valueColor?.ink(context))),
       ]),
     );
     if (onTap == null) return row;
-    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: row);
+    return Tooltip(
+      message: tooltip ?? '',
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: row),
+    );
   }
 }
 
@@ -383,15 +396,18 @@ class _GroupBudgetCard extends StatelessWidget {
           'Dívidas',
           Icons.credit_score,
           debtColor,
-          m.debtActual,
           m.debtPlanned,
+          m.income,
           m.debtPlanned <= 0
               ? 'Nenhuma parcela no mês'
               : m.debtActual > m.debtPlanned + 0.005
                   ? 'Acima do previsto em ${brl(m.debtActual - m.debtPlanned)}'
-                  : 'Dentro do previsto',
+                  : m.income > 0
+                      ? '${pct1(m.debtPlanned / m.income)} da renda'
+                      : 'Parcelas do mês',
           false,
-          () => onNavigate(3)),
+          () => onNavigate(3),
+          suffix: 'previstos'),
       _GroupBudget(
           'Investimentos',
           Icons.trending_up,
@@ -407,12 +423,13 @@ class _GroupBudgetCard extends StatelessWidget {
           () => onNavigate(4)),
     ];
     return SectionCard(
-      title: 'Orçamento do mês',
+      title: 'Orçamento e compromissos',
+      subtitle: 'Como o mês está distribuído',
       trailing: TextButton.icon(
         onPressed: () => onNavigate(2),
         iconAlignment: IconAlignment.end,
         icon: const Icon(Icons.arrow_forward, size: 18),
-        label: const Text('Ver por categoria'),
+        label: const Text('Abrir orçamento'),
       ),
       child: LayoutBuilder(builder: (context, c) {
         const spacing = 24.0;
@@ -423,8 +440,15 @@ class _GroupBudgetCard extends StatelessWidget {
                 ? 2
                 : 1;
         final w = (c.maxWidth - spacing * (cols - 1)) / cols;
+        final line = BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6));
         return Wrap(spacing: spacing, runSpacing: 16, children: [
-          for (final g in groups) SizedBox(width: w, child: g),
+          for (final (i, g) in groups.indexed)
+            Container(
+              width: w,
+              // Divisória só entre colunas da mesma linha.
+              decoration: BoxDecoration(border: Border(right: (i + 1) % cols == 0 ? BorderSide.none : line)),
+              child: g,
+            ),
         ]);
       }),
     );
@@ -439,7 +463,11 @@ class _GroupBudget extends StatelessWidget {
   final String note;
   final bool over;
   final VoidCallback onTap;
-  const _GroupBudget(this.label, this.icon, this.color, this.actual, this.budget, this.note, this.over, this.onTap);
+
+  /// No lugar de "de R$ X" (dívidas: o valor é o previsto e a barra é a parte da renda).
+  final String? suffix;
+  const _GroupBudget(this.label, this.icon, this.color, this.actual, this.budget, this.note, this.over, this.onTap,
+      {this.suffix});
 
   @override
   Widget build(BuildContext context) {
@@ -450,18 +478,18 @@ class _GroupBudget extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Icon(icon, size: 18, color: color),
+            Icon(icon, size: 18, color: color.ink(context)),
             const SizedBox(width: 8),
             Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500))),
           ]),
           const SizedBox(height: 8),
-          Text.rich(TextSpan(children: [
-            TextSpan(text: brl(actual), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-            TextSpan(text: '  de ${brl(budget)}', style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-          ])),
+          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.end, children: [
+            Text(brl(actual), style: t.titleMedium?.copyWith(fontSize: 19, fontWeight: FontWeight.w700)),
+            Text(suffix ?? 'de ${brl(budget)}', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ]),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
@@ -473,7 +501,7 @@ class _GroupBudget extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(note, style: t.bodySmall?.copyWith(color: over ? expenseColor : scheme.onSurfaceVariant)),
+          Text(note, style: t.bodySmall?.copyWith(color: over ? expenseColor.ink(context) : scheme.onSurfaceVariant)),
         ]),
       ),
     );
@@ -553,19 +581,30 @@ class _CategoryPieState extends State<_CategoryPie> {
   }
 }
 
-/// Nota de 0 a 100 de saúde financeira do mês, com dicas.
+/// Nota de 0 a 100 de saúde financeira do mês, com a leitura e o próximo passo.
 class HealthScore {
   final int score;
   final List<(bool good, String text)> insights;
-  HealthScore(this.score, this.insights);
+
+  /// A ação que mais ajuda agora, se houver.
+  final String? next;
+  HealthScore(this.score, this.insights, {this.next});
 
   String get label => score >= 80
-      ? 'A todo vapor!'
+      ? 'Muito saudável'
       : score >= 60
-          ? 'Rota certa'
+          ? 'Saudável'
           : score >= 40
-              ? 'Atenção'
+              ? 'Pede atenção'
               : 'Hora de ajustar';
+
+  String get text => score >= 80
+      ? 'Você está no caminho certo.'
+      : score >= 60
+          ? 'O mês está sob controle, com espaço para melhorar.'
+          : score >= 40
+              ? 'Alguns pontos do mês estão apertados.'
+              : 'As contas do mês precisam de ajuste.';
 
   static HealthScore of(MonthSummary m, double portfolio) {
     final insights = <(bool, String)>[];
@@ -577,36 +616,53 @@ class HealthScore {
     final savingsRate = (m.income - spent) / m.income;
     final sScore = (savingsRate / 0.2).clamp(0.0, 1.0) * 40;
     insights.add(savingsRate >= 0
-        ? (savingsRate >= 0.1, 'Você está gastando ${pct(savingsRate)} a menos do que ganha.')
-        : (false, 'Você está gastando ${pct(-savingsRate)} a MAIS do que ganha.'));
+        ? (savingsRate >= 0.1, 'Você gasta ${pct1(savingsRate)} menos do que ganha.')
+        : (false, 'Você gasta ${pct1(-savingsRate)} mais do que ganha.'));
 
     final debtRatio = m.debtPlanned / m.income;
     final dScore = (1 - (debtRatio / 0.3).clamp(0.0, 1.0)) * 25;
     if (m.debtPlanned > 0) {
-      insights.add((debtRatio <= 0.15, 'Dívidas comprometem ${pct(debtRatio)} da sua renda.'));
+      insights.add((debtRatio <= 0.15, 'Dívidas usam ${pct1(debtRatio)} da renda.'));
     }
 
     final budgeted = [...m.fixed.lines, ...m.variable.lines].where((l) => l.budget > 0).toList();
     final within = budgeted.where((l) => l.actual <= l.budget).length;
     final bScore = budgeted.isEmpty ? 10.0 : within / budgeted.length * 20;
+    final over = budgeted.length - within;
     if (budgeted.isEmpty) {
-      insights.add((false, 'Defina orçamentos nas categorias para acompanhar seus limites.'));
-    } else if (within < budgeted.length) {
-      insights.add((false, '${budgeted.length - within} categoria(s) acima do orçamento.'));
+      insights.add((false, 'Nenhuma categoria tem orçamento.'));
+    } else if (over > 0) {
+      insights.add((false, over == 1 ? '1 categoria acima do orçamento.' : '$over categorias acima do orçamento.'));
     } else {
-      insights.add((true, 'Todas as categorias dentro do orçamento.'));
+      insights.add((true, 'Tudo dentro do orçamento.'));
     }
 
     final iScore = m.investPlanned > 0
         ? (m.investActual / m.investPlanned).clamp(0.0, 1.0) * 15
         : (portfolio > 0 ? 8.0 : 0.0);
-    if (m.investPlanned > 0 && m.investActual < m.investPlanned) {
-      insights.add((false, 'Faltam ${brl(m.investPlanned - m.investActual)} para a meta de aportes do mês.'));
+    final gap = m.investPlanned - m.investActual;
+    if (m.investPlanned > 0) {
+      insights.add(gap > 0.005
+          ? (false, 'Faltam ${brl(gap)} para a meta de aportes.')
+          : (true, 'Meta de aportes do mês batida.'));
     }
-    final free = m.income - spent - math.max(m.investPlanned, m.investActual);
-    if (free > 0) insights.add((true, 'Potencial de investir mais ${brl(free)} neste mês.'));
 
-    return HealthScore((sScore + dScore + bScore + iScore).round().clamp(0, 100), insights);
+    final free = m.income - spent - math.max(m.investPlanned, m.investActual);
+    final next = m.closed
+        ? null
+        : savingsRate < 0
+            ? 'Rever o previsto do mês: ele passa a renda em ${brl(spent - m.income)}.'
+            : over > 0
+                ? 'Rever ${over == 1 ? 'a categoria que passou' : 'as $over categorias que passaram'} do orçamento.'
+                : budgeted.isEmpty
+                    ? 'Definir orçamentos nas categorias para acompanhar seus limites.'
+                    : m.investPlanned > 0 && gap > 0.005
+                        ? 'Separar ${brl(gap)} para completar a meta de aportes do mês.'
+                        : free > 0.005
+                            ? 'Ainda sobram ${brl(free)} da renda deste mês para guardar ou investir.'
+                            : null;
+
+    return HealthScore((sScore + dScore + bScore + iScore).round().clamp(0, 100), insights, next: next);
   }
 }
 
@@ -614,22 +670,22 @@ class _HealthCard extends StatelessWidget {
   final HealthScore health;
   const _HealthCard({required this.health});
 
-  static const _colors = [Color(0xFFC0504D), Color(0xFFE08A3C), Color(0xFFF2C94C), Color(0xFF6FBF73), Color(0xFF5B8DEF)];
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final band = _colors[(health.score / 20).floor().clamp(0, _colors.length - 1)];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(
-          child: Row(children: [
+    final muted = scheme.onSurfaceVariant;
+    final color = health.score >= 60 ? incomeColor : (health.score >= 40 ? debtColor : expenseColor);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
             Flexible(
               child: Text(
                 'Saúde financeira',
                 overflow: TextOverflow.ellipsis,
-                style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             const InfoTip(
@@ -639,73 +695,81 @@ class _HealthCard extends StatelessWidget {
                   'do orçamento e até 15 pela meta de aportes do mês.',
             ),
           ]),
-        ),
-        Text('de 0 a 100', style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-      ]),
-      const SizedBox(height: 8),
-      Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
-        Text('${health.score}', style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600)),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            health.label,
-            style: t.titleMedium?.copyWith(fontWeight: FontWeight.w500, color: Color.lerp(band, scheme.onSurface, 0.35)),
-          ),
-        ),
-      ]),
-      const SizedBox(height: 12),
-      Semantics(
-        label: 'Nota ${health.score} de 100: ${health.label}',
-        child: SizedBox(
-          height: 16,
-          child: LayoutBuilder(builder: (context, c) {
-            final x = c.maxWidth * health.score / 100;
-            return Stack(clipBehavior: Clip.none, children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 4,
-                height: 8,
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (var i = 0; i < _colors.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 3),
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: _colors[i], borderRadius: BorderRadius.circular(4)),
-                      ),
+          Text('Uma leitura simples do seu mês', style: t.bodySmall?.copyWith(color: muted)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Semantics(
+              label: 'Nota ${health.score} de 100: ${health.label}',
+              excludeSemantics: true,
+              child: SizedBox(
+                width: 104,
+                height: 104,
+                child: Stack(fit: StackFit.expand, children: [
+                  Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: CircularProgressIndicator(
+                      value: health.score / 100,
+                      strokeWidth: 10,
+                      color: color,
+                      backgroundColor: scheme.surfaceContainerHighest,
                     ),
-                  ],
+                  ),
+                  Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('${health.score}', style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.1)),
+                      Text('de 100', style: t.labelSmall?.copyWith(color: muted)),
+                    ]),
+                  ),
                 ]),
               ),
-              Positioned(
-                left: (x - 2).clamp(0.0, c.maxWidth - 4),
-                top: 0,
-                width: 4,
-                height: 16,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.onSurface,
-                    borderRadius: BorderRadius.circular(2),
-                    border: Border.all(color: scheme.surfaceContainerLowest, width: 1),
-                  ),
-                ),
-              ),
-            ]);
-          }),
-        ),
-      ),
-      const SizedBox(height: 16),
-      for (final i in health.insights)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(i.$1 ? Icons.check_circle_outline : Icons.warning_amber_rounded,
-                size: 18, color: i.$1 ? incomeColor : debtColor),
-            const SizedBox(width: 8),
-            Expanded(child: Text(i.$2)),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(health.label, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color.ink(context))),
+                const SizedBox(height: 2),
+                Text(health.text, style: t.bodyMedium?.copyWith(color: muted)),
+              ]),
+            ),
           ]),
-        ),
-    ]);
+          if (health.next != null) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: scheme.secondaryContainer.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(children: [
+                const IconBadge(Icons.auto_awesome_outlined, color: brandColor, size: 32, round: true),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Próximo passo', style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(health.next!, style: t.bodyMedium?.copyWith(color: muted)),
+                  ]),
+                ),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 14),
+          for (final (good, text) in health.insights)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(
+                  good ? Icons.check : Icons.schedule,
+                  size: 18,
+                  color: (good ? incomeColor : debtColor).ink(context),
+                  semanticLabel: good ? 'Bom' : 'Atenção',
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(text)),
+              ]),
+            ),
+        ]),
+      ),
+    );
   }
 }
 
@@ -725,18 +789,17 @@ class _NeedsYouCardState extends State<_NeedsYouCard> {
   /// Itens marcados como pagos aqui (origem e mês), para mostrar "desfazer".
   final _done = <(Object, String)>{};
 
-  static const _shown = 6;
+  static const _shown = 5;
 
   String _when(DueItem i, DateTime today) {
     final d = DateTime(i.date.year, i.date.month, i.date.day);
     final days = d.difference(DateTime(today.year, today.month, today.day)).inDays;
-    final date = DateFormat('dd/MM').format(i.date);
     return switch (days) {
-      < -1 => 'Venceu há ${-days} dias · $date',
-      -1 => 'Venceu ontem · $date',
+      < -1 => 'Venceu há ${-days} dias',
+      -1 => 'Venceu ontem',
       0 => 'Vence hoje',
       1 => 'Vence amanhã',
-      _ => 'Vence em $days dias · $date',
+      _ => 'Vence em $days dias',
     };
   }
 
@@ -760,51 +823,65 @@ class _NeedsYouCardState extends State<_NeedsYouCard> {
       required IconData icon,
       required Color color,
       required String title,
-      required String subtitle,
-      required Color subtitleColor,
-      String? amount,
+      required String kind,
+      String? status,
+      Color? statusColor,
+      required String amount,
       required Widget action,
       bool struck = false,
     }) =>
         Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)))),
-          child: Row(children: [
-            _IconDot(icon, color),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w500, decoration: struck ? TextDecoration.lineThrough : null),
-                ),
-                Text(subtitle, style: t.bodySmall?.copyWith(color: subtitleColor, fontWeight: FontWeight.w500)),
-              ]),
-            ),
-            if (amount != null) ...[
-              const SizedBox(width: 8),
-              Text(amount, style: const TextStyle(fontWeight: FontWeight.w600)),
-            ],
-            const SizedBox(width: 12),
-            SizedBox(width: 150, child: action),
-          ]),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)))),
+          child: LayoutBuilder(builder: (context, c) {
+            final narrow = c.maxWidth < 440;
+            final value = Text(amount, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700));
+            return Row(children: [
+              IconBadge(icon, color: color, round: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                    title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w600, decoration: struck ? TextDecoration.lineThrough : null),
+                  ),
+                  Text.rich(
+                    TextSpan(text: kind, children: [
+                      if (status != null)
+                        TextSpan(
+                          text: ' · $status',
+                          style: TextStyle(color: statusColor?.ink(context), fontWeight: FontWeight.w600),
+                        ),
+                    ]),
+                    style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  if (narrow) value,
+                ]),
+              ),
+              if (!narrow) ...[const SizedBox(width: 8), value],
+              const SizedBox(width: 12),
+              action,
+            ]);
+          }),
         );
 
     final rows = <Widget>[
       for (final i in bills.take(_shown))
         () {
           final key = (i.source, i.month.key);
+          final kind = i.subtitle.split(' · ').first;
           if (i.paid) {
             return row(
-              icon: Icons.check_circle,
+              icon: Icons.check,
               color: incomeColor,
               title: i.title,
-              subtitle: 'Marcado como pago',
-              subtitleColor: scheme.onSurfaceVariant,
+              kind: kind,
+              status: 'marcada como paga',
+              statusColor: incomeColor,
               amount: brl(i.amount),
               struck: true,
-              action: FilledButton.tonalIcon(
+              action: TextButton.icon(
                 onPressed: () {
                   s.toggleDue(i.source, i.month);
                   setState(() => _done.remove(key));
@@ -814,63 +891,77 @@ class _NeedsYouCardState extends State<_NeedsYouCard> {
               ),
             );
           }
-          final overdue = i.statusOn(today) == DueStatus.overdue;
-          final color = overdue ? expenseColor : debtColor;
+          final color = i.statusOn(today) == DueStatus.overdue ? expenseColor : debtColor;
           return row(
-            icon: overdue
-                ? Icons.warning_amber_rounded
-                : i.kind == DueKind.invoice
-                    ? Icons.credit_card
-                    : Icons.schedule,
+            icon: switch (i.kind) {
+              DueKind.invoice => Icons.credit_card,
+              DueKind.debt => Icons.account_balance_outlined,
+              _ => Icons.receipt_long_outlined,
+            },
             color: color,
             title: i.title,
-            subtitle: _when(i, today),
-            subtitleColor: overdue ? expenseColor : scheme.onSurfaceVariant,
+            kind: kind,
+            status: _when(i, today),
+            statusColor: color,
             amount: brl(i.amount),
             action: OutlinedButton(
               onPressed: () {
                 s.toggleDue(i.source, i.month);
                 setState(() => _done.add(key));
               },
-              child: const Text('Paguei'),
+              child: const Text('Já paguei'),
             ),
           );
         }(),
       if (loose.isNotEmpty)
         row(
-          icon: Icons.category_outlined,
-          color: scheme.onSurfaceVariant,
-          title: loose.length == 1 ? '1 lançamento sem categoria' : '${loose.length} lançamentos sem categoria',
-          subtitle: 'Em ${widget.ym.label}',
-          subtitleColor: scheme.onSurfaceVariant,
-          action: OutlinedButton(onPressed: () => widget.onNavigate(2), child: const Text('Categorizar')),
+          icon: Icons.sell_outlined,
+          color: debtColor,
+          title: loose.length == 1 ? '1 gasto sem categoria' : '${loose.length} gastos sem categoria',
+          kind: loose.any((e) => suggestCategory(s.data, e.description, exceptId: e.id) != null)
+              ? 'Sugestões prontas pelo histórico'
+              : 'Em ${widget.ym.name}',
+          amount: brl([...widget.summary.fixed.orphans, ...widget.summary.variable.orphans].fold(0.0, (a, o) => a + o.amount)),
+          action: FilledButton.tonal(onPressed: () => widget.onNavigate(2), child: const Text('Categorizar')),
         ),
     ];
+    final hidden = bills.length - _shown;
 
     return SectionCard(
       title: 'Precisa de você',
-      trailing: TextButton.icon(
-        onPressed: () => widget.onNavigate(1),
-        iconAlignment: IconAlignment.end,
-        icon: const Icon(Icons.arrow_forward, size: 18),
-        label: const Text('Ver agenda'),
-      ),
+      subtitle: pending == 0 ? 'Nada vence nos próximos 7 dias.' : 'O que pede atenção primeiro.',
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      trailing: pending == 0
+          ? const Pill('Tudo em dia', color: incomeColor, icon: Icons.check)
+          : Pill(
+              '$pending para resolver',
+              color: open.any((i) => i.statusOn(today) == DueStatus.overdue) ? expenseColor : debtColor,
+              icon: Icons.warning_amber_rounded,
+            ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(
-          pending == 0
-              ? 'Tudo em dia. Nada vence nos próximos 7 dias.'
-              : pending == 1
-                  ? '1 coisa para resolver'
-                  : '$pending coisas para resolver',
-          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 8),
         ...rows,
-        if (bills.length > _shown)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('+ ${bills.length - _shown} na agenda', style: t.bodySmall),
+        DecoratedBox(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)))),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                  hidden > 0
+                      ? 'Mais $hidden ${hidden == 1 ? 'conta' : 'contas'} na Agenda.'
+                      : 'Contas dos próximos 7 dias e gastos sem categoria.',
+                  style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => widget.onNavigate(1),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                label: const Text('Ver agenda'),
+              ),
+            ]),
           ),
+        ),
       ]),
     );
   }
@@ -953,7 +1044,7 @@ class _LimitBar extends StatelessWidget {
         ),
         Text(
           over > 0 ? '${brl(over)} acima do limite' : 'restam ${brl(-over)}',
-          style: t.bodySmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+          style: t.bodySmall?.copyWith(color: color.ink(context), fontWeight: FontWeight.w600),
         ),
       ]),
     ]);
@@ -975,7 +1066,7 @@ class _PendingDialog extends StatelessWidget {
     final lines = m.unspentLines;
     final base = s.calc.openingBalance(ym) ?? 0;
     return AlertDialog(
-      title: Text('O que ainda falta sair em ${ym.label}'),
+      title: Text('O que ainda falta sair em ${ym.name}'),
       content: SizedBox(
         width: 520,
         child: m.pending <= 0.004
@@ -1011,7 +1102,7 @@ class _PendingDialog extends StatelessWidget {
                 if (m.debtPending > 0.004)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.credit_score, size: 18, color: debtColor),
+                    leading: Icon(Icons.credit_score, size: 18, color: debtColor.ink(context)),
                     title: const Text('Dívidas'),
                     subtitle: Text('Parcelas do mês ainda não pagas (marque como pagas em Dívidas)', style: TextStyle(color: muted)),
                     trailing: Text(brl(m.debtPending), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
@@ -1019,7 +1110,7 @@ class _PendingDialog extends StatelessWidget {
                 if (m.investPending > 0.004)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.trending_up, size: 18, color: investColor),
+                    leading: Icon(Icons.trending_up, size: 18, color: investColor.ink(context)),
                     title: const Text('Investimentos'),
                     subtitle: Text(
                       'Falta para a meta de ${brl(m.investPlanned)} (lance os aportes em Investimentos)',
@@ -1041,7 +1132,7 @@ class _PendingDialog extends StatelessWidget {
                         brl(value),
                         style: TextStyle(
                           fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-                          color: bold ? (value >= 0 ? incomeColor : expenseColor) : null,
+                          color: bold ? (value >= 0 ? incomeColor.ink(context) : expenseColor.ink(context)) : null,
                         ),
                       ),
                     ]),

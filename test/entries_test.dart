@@ -160,7 +160,7 @@ void main() {
     expect(find.text('O que vem por aí'), findsOneWidget);
     expect(find.text(ym.add(1).label), findsOneWidget);
 
-    await tester.tap(find.text('Recebi'));
+    await tester.tap(find.text('Já recebi'));
     await tester.pumpAndSettle();
     expect(s.data.incomes.single.receivedMonths, contains(ym.key));
     expect(find.text('Tudo recebido: R\$ 4.000,00.'), findsOneWidget);

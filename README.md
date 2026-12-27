@@ -37,9 +37,9 @@ Ao abrir pela primeira vez, um assistente ajuda a começar (ou a explorar com da
 
 ![Lançamentos](docs/screenshots/lancamentos.png)
 
-### Importar fatura
+### Importar dados
 
-![Importar fatura](docs/screenshots/importar.png)
+![Importar dados](docs/screenshots/importar.png)
 
 ### Dívidas
 

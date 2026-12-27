@@ -112,11 +112,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Passa a renda em R\$ 600,00'), findsOneWidget);
 
-    // Valor inválido volta ao anterior.
+    // O aviso confirma o que foi salvo e permite desfazer.
+    double mercado() => s.data.categories.firstWhere((c) => c.id == 'merc').monthlyBudget;
+    expect(find.textContaining('Orçamento de Mercado salvo'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Desfazer'));
+    await tester.pumpAndSettle();
+    expect(mercado(), 800);
+
+    // Valor inválido não é salvo e fica no campo, com o aviso, até corrigir.
     await tester.enterText(budget('Mercado'), 'abc');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(s.data.categories.firstWhere((c) => c.id == 'merc').monthlyBudget, 3500);
+    expect(mercado(), 800);
+    expect(find.text('abc'), findsOneWidget);
+    expect(find.text('Não salvo: digite só números'), findsOneWidget);
+    await tester.enterText(budget('Mercado'), '900');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(mercado(), 900);
+    expect(find.text('Não salvo: digite só números'), findsNothing);
     await tester.pump(const Duration(seconds: 1));
   });
 
@@ -134,8 +148,8 @@ void main() {
     await tap(tester, find.text('Escuro'));
     expect(s.data.settings.themeMode, 'dark');
 
-    expect(find.textContaining('Nenhum backup copiado ainda'), findsOneWidget);
-    await tap(tester, find.text('Copiar backup'));
+    expect(find.textContaining('Nenhum backup feito ainda'), findsOneWidget);
+    await tap(tester, find.text('Copiar como texto'));
     expect(s.data.settings.lastBackup, isNotNull);
     expect(
       find.textContaining('Último backup: ${DateFormat("d 'de' MMMM 'de' y", 'pt_BR').format(DateTime.now())}'),

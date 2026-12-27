@@ -30,7 +30,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Saúde financeira'), findsOneWidget);
-    for (final group in ['Dia a dia', 'Patrimônio', 'Planejamento', 'Novo lançamento']) {
+    for (final group in ['DIA A DIA', 'PATRIMÔNIO', 'PLANEJAMENTO', 'Novo']) {
       expect(find.text(group), findsOneWidget);
     }
 

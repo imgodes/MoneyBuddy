@@ -8,7 +8,6 @@ import '../logic/scenario.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
-import 'scenario_tab.dart';
 import 'simulator_screen.dart';
 
 /// Distância entre os meses mostrados no eixo: uns cinco rótulos ao longo do período.
@@ -104,7 +103,7 @@ class InvestmentProjection extends StatelessWidget {
         Text(
           empty
               ? 'Você ainda não tem investimentos com aporte. Use "Investir mais" para simular.'
-              : 'Em ${monthYearLabel(last.month)}: ${brl(last.invested)}, sendo ${brl(last.invested - last.contributed)} de juros.',
+              : 'Em ${last.month.name}: ${brl(last.invested)}, sendo ${brl(last.invested - last.contributed)} de juros.',
           style: t.bodyMedium?.copyWith(color: muted),
         ),
         if (on)
@@ -113,7 +112,7 @@ class InvestmentProjection extends StatelessWidget {
                 ? 'Nos investimentos, o cenário fica igual à projeção atual.'
                 : 'No cenário: ${diff > 0 ? '+' : '−'}${brl(diff.abs())} no total bruto, comparado à projeção atual.',
             style: t.bodySmall?.copyWith(
-              color: diff.abs() < 0.005 ? muted : (diff > 0 ? incomeColor : expenseColor),
+              color: diff.abs() < 0.005 ? muted : (diff > 0 ? incomeColor.ink(context) : expenseColor.ink(context)),
               fontWeight: FontWeight.w500,
             ),
           ),
