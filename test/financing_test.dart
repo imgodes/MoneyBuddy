@@ -199,6 +199,15 @@ void main() {
       expect(d.debts.single.financing!.extras, isEmpty);
     });
 
+    test('amortizar no mês em que se pagou outro valor soma os dois', () {
+      final d = data();
+      d.debts.single.paidAmounts[dec.key] = 2500;
+      expect(FinanceCalculator(d, today: dec).month(dec).balanceExpected, 9000 - 2500);
+      final c = compareScenario(d, [extra()..from = dec], dec, 3);
+      expect(c.base.first.debts, 2500);
+      expect(c.netDiff.first, closeTo(-20000, 0.01));
+    });
+
     test('investir tira o mesmo dinheiro da conta e não mexe no financiamento', () {
       final once = compareScenario(data(), [extra(invest: true)..from = dec], dec, 13);
       expect(once.netDiff.first, closeTo(-20000, 0.01));

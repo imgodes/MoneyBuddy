@@ -360,7 +360,13 @@ class Debt {
     return r.payment + r.extra;
   }
 
-  double actualFor(YearMonth ym) => installmentAt(ym) == null ? 0 : (paidAmounts[ym.key] ?? plannedFor(ym));
+  /// O que sai em [ym]: o valor informado em "Paguei outro valor" ou, sem ele, a parcela prevista
+  /// (mais a amortização extra, no simulador).
+  double actualFor(YearMonth ym) {
+    final paid = paidAmounts[ym.key];
+    if (paid == null || installmentAt(ym) == null) return plannedFor(ym);
+    return financing == null ? paid : paid + rowAt(ym)!.extra;
+  }
 
   /// Parcelas já pagas considerando [ref] como mês atual (a parcela do mês conta como paga).
   int paidCount(YearMonth ref) => (ref.diff(firstMonth) + 1).clamp(0, installmentCount);

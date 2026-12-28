@@ -99,7 +99,7 @@ class IncomeSplitBar extends StatelessWidget {
     final parts = <(String, double, Color)>[
       ('Fixos', m.fixed.expected, const Color(0xFF5DBD9D)),
       ('Variáveis', m.variable.expected, light(variableColor)),
-      ('Dívidas', m.debtPlanned, light(debtColor)),
+      ('Dívidas', m.debtActual, light(debtColor)),
       ('Investimentos', math.max(m.investPlanned, m.investActual), light(investColor)),
       if (free > 0) ('Sobra', free, const Color(0xFFDDF3E8)),
     ];

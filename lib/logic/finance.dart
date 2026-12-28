@@ -189,20 +189,19 @@ class MonthSummary {
   double get totalPlanned => fixed.budget + variable.budget + debtPlanned + investPlanned;
   double get totalActual => fixed.actual + variable.actual + debtActual + investActual;
 
-  /// Saída esperada: maior entre orçado e real por categoria + dívidas + aportes planejados.
+  /// Saída esperada: maior entre orçado e real por categoria + dívidas (o valor pago, se diferente da
+  /// parcela) + maior entre aporte planejado e feito.
   /// Em mês encerrado é o real.
   double get totalExpected =>
-      closed ? totalActual : fixed.expected + variable.expected + debtPlanned + math.max(investPlanned, investActual);
+      closed ? totalActual : fixed.expected + variable.expected + debtActual + math.max(investPlanned, investActual);
 
-  /// Quanto do previsto ainda não aconteceu (orçado não gasto, dívida a pagar, aporte que falta).
+  /// Quanto do previsto ainda não aconteceu (orçado não gasto e aporte que falta). As parcelas de
+  /// dívidas do mês já estão no real, pagas ou não.
   double get pending => totalExpected - totalActual;
 
   /// Categorias com orçado que ainda não foi gasto, da que mais falta para a que menos falta.
   List<CategoryLine> get unspentLines =>
       [...fixed.lines, ...variable.lines].where((l) => l.unspent > 0.004).toList()..sort((a, b) => b.unspent.compareTo(a.unspent));
-
-  /// Dívidas do mês ainda não pagas (em mês aberto).
-  double get debtPending => closed ? 0 : math.max(0, debtPlanned - debtActual);
 
   /// Quanto falta aportar para a meta de investimentos do mês (em mês aberto).
   double get investPending => closed ? 0 : math.max(0, investPlanned - investActual);
@@ -334,7 +333,7 @@ class FinanceCalculator {
       final s = month(ym);
       // Mês atual: usa o que já foi lançado/pago se maior que o orçado.
       final contrib = math.max(s.investPlanned, s.investActual);
-      final outflow = s.fixed.expected + s.variable.expected + s.debtPlanned + contrib;
+      final outflow = s.fixed.expected + s.variable.expected + s.debtActual + contrib;
       final net = s.inflow - outflow;
       cash += net;
 
@@ -358,7 +357,7 @@ class FinanceCalculator {
         withdrawn: s.investWithdrawn,
         fixed: s.fixed.expected,
         variable: s.variable.expected,
-        debts: s.debtPlanned,
+        debts: s.debtActual,
         investments: contrib,
         net: net,
         cash: cash,

@@ -612,7 +612,7 @@ class HealthScore {
       return HealthScore(0, [(false, 'Cadastre suas receitas em Lançamentos › Receitas para calcular sua saúde financeira.')]);
     }
     // Parcelas pagas com resgate de caixinha não pesam no orçamento.
-    final spent = m.fixed.expected + m.variable.expected + m.debtPlanned - m.investWithdrawn;
+    final spent = m.fixed.expected + m.variable.expected + m.debtActual - m.investWithdrawn;
     final savingsRate = (m.income - spent) / m.income;
     final sScore = (savingsRate / 0.2).clamp(0.0, 1.0) * 40;
     insights.add(savingsRate >= 0
@@ -1052,7 +1052,7 @@ class _LimitBar extends StatelessWidget {
 }
 
 /// O que o "Saldo previsto" ainda conta como saída no mês: orçado não gasto por categoria (com o
-/// botão "Não vou gastar mais este mês"), dívidas a pagar e aporte que falta para a meta.
+/// botão "Não vou gastar mais este mês") e aporte que falta para a meta.
 class _PendingDialog extends StatelessWidget {
   final YearMonth ym;
   const _PendingDialog({required this.ym});
@@ -1073,9 +1073,9 @@ class _PendingDialog extends StatelessWidget {
             ? const Text('Nada. O saldo previsto já é igual ao real até agora.')
             : ListView(shrinkWrap: true, children: [
                 Text(
-                  'O saldo previsto conta que você ainda vai gastar o que orçou e não gastou, pagar as dívidas '
-                  'do mês e completar a meta de investimento. Se já não vai gastar mais em uma categoria, '
-                  'tire esse valor só deste mês.',
+                  'O saldo previsto conta que você ainda vai gastar o que orçou e não gastou e completar a meta '
+                  'de investimento. As parcelas de dívidas do mês já foram descontadas. Se já não vai gastar '
+                  'mais em uma categoria, tire esse valor só deste mês.',
                   style: t.bodySmall,
                 ),
                 const SizedBox(height: 12),
@@ -1098,14 +1098,6 @@ class _PendingDialog extends StatelessWidget {
                           child: const Text('Não vou gastar mais'),
                         ),
                     ]),
-                  ),
-                if (m.debtPending > 0.004)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.credit_score, size: 18, color: debtColor.ink(context)),
-                    title: const Text('Dívidas'),
-                    subtitle: Text('Parcelas do mês ainda não pagas (marque como pagas em Dívidas)', style: TextStyle(color: muted)),
-                    trailing: Text(brl(m.debtPending), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
                   ),
                 if (m.investPending > 0.004)
                   ListTile(

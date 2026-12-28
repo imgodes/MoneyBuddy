@@ -64,6 +64,39 @@ void main() {
     expect(m.balanceExpected, 2000 - 600 - 500);
   });
 
+  test('dívida paga com outro valor: o previsto usa o valor pago, no mês e na projeção', () {
+    MonthSummary month(double? paid, [YearMonth? ym]) {
+      final d = data()
+        ..debts.add(
+          Debt(
+            id: 'emp',
+            name: 'Empréstimo',
+            creditor: 'Banco Exemplo',
+            monthlyPayment: 420,
+            totalInstallments: 12,
+            firstMonth: YearMonth(2026, 10),
+            paidAmounts: {dec.key: ?paid},
+          ),
+        );
+      final calc = FinanceCalculator(d, today: dec);
+      final rows = calc.projection(dec, 2);
+      expect(rows.first.net, closeTo(calc.month(dec).balanceExpected, 0.001));
+      expect(rows.first.debts, paid ?? 420);
+      expect(rows.last.debts, 420); // só o mês informado muda
+      return calc.month(ym ?? dec);
+    }
+
+    const semDivida = 2000 - 600 - 500;
+    expect(month(null).balanceExpected, semDivida - 420); // sem marcar nada, vale a parcela
+    expect(month(500).balanceExpected, semDivida - 500);
+    expect(month(300).balanceExpected, semDivida - 300);
+    // O que ainda falta sair é só o orçado não gasto e o aporte: a dívida já está no real.
+    for (final paid in [null, 500.0, 300.0]) {
+      expect(month(paid).pending, closeTo(500, 0.001));
+    }
+    expect(month(500, dec.add(1)).debtActual, 420);
+  });
+
   test('mês que já acabou: previsto igual ao real', () {
     final m = FinanceCalculator(data(), today: dec).month(YearMonth(2026, 11));
     expect(m.closed, isTrue);
